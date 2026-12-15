@@ -1,0 +1,115 @@
+import type { Server, Socket } from "socket.io";
+import type {
+  Ack,
+  ClientToServerEvents,
+  InterServerEvents,
+  RoomCode,
+  ServerToClientEvents,
+  SocketData,
+} from "../shared/types";
+import {
+  createRoom,
+  disconnectPlayer,
+  getRoom,
+  joinRoom,
+  leaveRoom,
+  openModeSelect,
+  selectMode,
+  setReady,
+  toRoomState,
+} from "./roomManager";
+
+export type TypedServer = Server<
+  ClientToServerEvents,
+  ServerToClientEvents,
+  InterServerEvents,
+  SocketData
+>;
+type TypedSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
+
+type AckFn<T> = (result: Ack<T>) => void;
+
+/** Clients can send anything; only call an ack that really is a function. */
+function safeAck<T>(ack: unknown): AckFn<T> {
+  return typeof ack === "function" ? (ack as AckFn<T>) : () => undefined;
+}
+
+export function registerSocketHandlers(io: TypedServer): void {
+  const broadcast = (code: RoomCode): void => {
+    const room = getRoom(code);
+    if (room) io.to(code).emit("room:state", toRoomState(room));
+  };
+
+  io.on("connection", (socket: TypedSocket) => {
+    socket.data.playerId = null;
+    socket.data.roomCode = null;
+
+    const detach = (): void => {
+      const { roomCode, playerId } = socket.data;
+      if (roomCode && playerId) {
+        void socket.leave(roomCode);
+        const room = leaveRoom(roomCode, playerId);
+        if (room) broadcast(room.code);
+      }
+      socket.data.roomCode = null;
+      socket.data.playerId = null;
+    };
+
+    const attach = (code: RoomCode, playerId: string): void => {
+      if (socket.data.roomCode && socket.data.roomCode !== code) detach();
+      socket.data.roomCode = code;
+      socket.data.playerId = playerId;
+      void socket.join(code);
+      broadcast(code);
+    };
+
+    socket.on("room:create", (payload, ack) => {
+      const reply = safeAck<{ code: RoomCode }>(ack);
+      const result = createRoom(payload?.playerId, payload?.nickname, socket.id);
+      if (!result.ok) return reply(result);
+      const { room } = result.data;
+      attach(room.code, payload.playerId);
+      reply({ ok: true, data: { code: room.code } });
+    });
+
+    socket.on("room:join", (payload, ack) => {
+      const reply = safeAck<{ code: RoomCode }>(ack);
+      const result = joinRoom(payload?.code, payload?.playerId, payload?.nickname, socket.id);
+      if (!result.ok) return reply(result);
+      const { room } = result.data;
+      attach(room.code, payload.playerId);
+      reply({ ok: true, data: { code: room.code } });
+    });
+
+    socket.on("room:leave", () => detach());
+
+    socket.on("player:ready", (payload) => {
+      const { roomCode, playerId } = socket.data;
+      if (!roomCode || !playerId) return;
+      if (setReady(roomCode, playerId, payload?.ready)) broadcast(roomCode);
+    });
+
+    socket.on("leader:openModeSelect", (ack) => {
+      const reply = safeAck<null>(ack);
+      const result = openModeSelect(socket.data.roomCode, socket.data.playerId);
+      if (!result.ok) return reply(result);
+      broadcast(result.data.room.code);
+      reply({ ok: true, data: null });
+    });
+
+    socket.on("leader:selectMode", (payload, ack) => {
+      const reply = safeAck<null>(ack);
+      const result = selectMode(socket.data.roomCode, socket.data.playerId, payload?.modeId);
+      if (!result.ok) return reply(result);
+      broadcast(result.data.room.code);
+      reply({ ok: true, data: null });
+    });
+
+    socket.on("disconnect", () => {
+      const { roomCode, playerId } = socket.data;
+      if (!roomCode || !playerId) return;
+      const room = disconnectPlayer(roomCode, playerId, socket.id);
+      if (room) broadcast(room.code);
+    });
+  });
+}
