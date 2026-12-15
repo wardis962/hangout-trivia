@@ -27,7 +27,12 @@ interface Room {
   leaderId: string;
   players: Map<string, Player>; // insertion order = join order
   selectedModeId: string | null;
+  /** Pending cleanup when everyone is offline; cancelled on rejoin. */
+  emptyTimer: ReturnType<typeof setTimeout> | null;
 }
+
+// Keep an all-offline room alive briefly so refreshes and app-switching don't destroy it.
+const EMPTY_ROOM_GRACE_MS = 5 * 60 * 1000;
 
 // No I or O, to avoid confusion with 1 and 0 when read aloud.
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -99,6 +104,7 @@ export function createRoom(
     leaderId: playerId,
     players: new Map(),
     selectedModeId: null,
+    emptyTimer: null,
   };
   room.players.set(playerId, { playerId, nickname, ready: false, connected: true, socketId });
   rooms.set(room.code, room);
@@ -121,6 +127,7 @@ export function joinRoom(
     // Rejoin (refresh / reconnect): re-attach and keep ready state.
     existing.connected = true;
     existing.socketId = socketId;
+    cancelEmptyTimer(room);
     return { ok: true, data: { room } };
   }
 
@@ -129,7 +136,15 @@ export function joinRoom(
   if (room.phase !== "LOBBY") return fail("BAD_PHASE");
   if (room.players.size >= MAX_PLAYERS_PER_ROOM) return fail("ROOM_FULL");
   room.players.set(playerId, { playerId, nickname, ready: false, connected: true, socketId });
+  cancelEmptyTimer(room);
   return { ok: true, data: { room } };
+}
+
+function cancelEmptyTimer(room: Room): void {
+  if (room.emptyTimer) {
+    clearTimeout(room.emptyTimer);
+    room.emptyTimer = null;
+  }
 }
 
 function promoteLeaderIfNeeded(room: Room): void {
@@ -158,10 +173,18 @@ export function leaveRoom(code: RoomCode, playerId: string): Room | null {
 }
 
 function settleRoom(room: Room): Room | null {
-  const anyoneConnected = Array.from(room.players.values()).some((p) => p.connected);
-  if (!anyoneConnected) {
+  if (room.players.size === 0) {
+    cancelEmptyTimer(room);
     rooms.delete(room.code);
     return null;
+  }
+  const anyoneConnected = Array.from(room.players.values()).some((p) => p.connected);
+  if (!anyoneConnected) {
+    if (!room.emptyTimer) {
+      room.emptyTimer = setTimeout(() => rooms.delete(room.code), EMPTY_ROOM_GRACE_MS);
+      room.emptyTimer.unref();
+    }
+    return room;
   }
   promoteLeaderIfNeeded(room);
   return room;

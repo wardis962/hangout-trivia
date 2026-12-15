@@ -112,6 +112,25 @@ async function main(): Promise<void> {
   );
   check("server still responds", stillAlive.ok);
 
+  console.log("solo room survives a refresh");
+  const soloId = "solo-player-00003";
+  const s1 = await connect();
+  const soloCreated = await call<{ code: RoomCode }>((cb) =>
+    s1.emit("room:create", { playerId: soloId, nickname: "Solo" }, cb),
+  );
+  if (!soloCreated.ok) throw new Error("solo create failed");
+  s1.disconnect();
+  await new Promise((r) => setTimeout(r, 300));
+  const s2 = await connect();
+  const soloState = nextState(s2, (s) => s.players.length === 1);
+  const soloRejoin = await call((cb) =>
+    s2.emit("room:join", { code: soloCreated.data.code, playerId: soloId, nickname: "Solo" }, cb),
+  );
+  check("solo rejoin ok after disconnect", soloRejoin.ok, soloRejoin);
+  const solo = await soloState;
+  check("same leader, one player", solo.leaderId === soloId && solo.players.length === 1, solo);
+  s2.disconnect();
+
   a.disconnect();
   c.disconnect();
 }

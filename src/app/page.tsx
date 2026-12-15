@@ -63,11 +63,19 @@ export default function HomePage() {
     if (socket.connected) {
       send();
     } else {
-      socket.once("connect_error", () => {
+      const onConnect = (): void => {
+        socket.off("connect_error", onError);
+        send();
+      };
+      const onError = (): void => {
+        // Give up: stop auto-reconnects so a late connect doesn't create a room behind the error.
+        socket.off("connect", onConnect);
+        socket.disconnect();
         setBusy(false);
         setError("Can't reach the game server.");
-      });
-      socket.once("connect", send);
+      };
+      socket.once("connect", onConnect);
+      socket.once("connect_error", onError);
       socket.connect();
     }
   }
