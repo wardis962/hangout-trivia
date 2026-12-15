@@ -1,10 +1,23 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
 import { getSocket } from "@/lib/socket";
-import { getProfileSnapshot, getServerProfileSnapshot, subscribeProfile } from "@/lib/profile";
+import {
+  getProfileSnapshot,
+  getServerProfileSnapshot,
+  loadProfile,
+  subscribeProfile,
+} from "@/lib/profile";
+import type { Equipped } from "@/shared/cosmetics";
 import type { RoomError, RoomState } from "@/shared/types";
+import Joystick from "@/components/lobby/Joystick";
+import WardrobeDrawer from "@/components/lobby/WardrobeDrawer";
+import { useLobbyController, type Zone } from "@/components/lobby/useLobbyController";
+
+// Three.js is browser-only; load it after hydration.
+const LobbyScene = dynamic(() => import("@/components/lobby/LobbyScene"), { ssr: false });
 
 export default function RoomPage() {
   const router = useRouter();
@@ -17,6 +30,7 @@ export default function RoomPage() {
   const nickname = profile?.nickname ?? null;
   const [error, setError] = useState<RoomError | "OFFLINE" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [wardrobeOpen, setWardrobeOpen] = useState(false);
 
   useEffect(() => {
     if (playerId === null || nickname === null) return; // still hydrating
@@ -31,6 +45,7 @@ export default function RoomPage() {
       setError(null);
       socket.emit("room:join", { code, playerId, nickname }, (result) => {
         if (!result.ok) setError(result.error);
+        else socket.emit("player:equip", loadProfile().equippedCosmetics);
       });
     };
     const onState = (state: RoomState): void => setRoom(state);
@@ -51,6 +66,13 @@ export default function RoomPage() {
 
   const me = room?.players.find((p) => p.playerId === playerId);
   const isLeader = !!me?.isLeader;
+
+  const onZoneChange = useCallback((zone: Zone) => setWardrobeOpen(zone === "wardrobe"), []);
+  const controller = useLobbyController(room, playerId, room?.phase === "LOBBY", onZoneChange);
+
+  function equip(equipped: Equipped): void {
+    getSocket().emit("player:equip", equipped);
+  }
 
   function leave(): void {
     getSocket().emit("room:leave");
@@ -86,7 +108,7 @@ export default function RoomPage() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col gap-5 p-6">
+    <main className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-4 p-4">
       <header className="text-center">
         <p className="text-sm opacity-70">Room code</p>
         <h1 className="text-5xl font-bold tracking-widest">{room.code}</h1>
@@ -94,6 +116,16 @@ export default function RoomPage() {
       </header>
 
       {error === "OFFLINE" && <p className="text-center text-sm text-amber-500">Reconnecting...</p>}
+
+      {room.phase === "LOBBY" && playerId && profile && (
+        <div className="relative h-[50vh] min-h-[300px] overflow-hidden rounded-xl bg-neutral-800">
+          <LobbyScene players={room.players} playerId={playerId} controller={controller} />
+          <Joystick onChange={controller.setJoystick} />
+          {wardrobeOpen && (
+            <WardrobeDrawer profile={profile} onEquip={equip} onClose={() => setWardrobeOpen(false)} />
+          )}
+        </div>
+      )}
 
       <ul className="flex flex-col gap-2">
         {room.players.map((p) => (
