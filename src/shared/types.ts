@@ -1,0 +1,92 @@
+// Shared contracts imported by both the Next.js client and the Socket.io server.
+// Never put server-only data (e.g. correctIndex, validAnswers) in these types.
+
+export type RoomPhase = "LOBBY" | "MODE_SELECT" | "MODE_ACTIVE" | "PODIUM";
+
+/** 4 uppercase letters, e.g. "KQRT". */
+export type RoomCode = string;
+
+export const ROOM_CODE_LENGTH = 4;
+export const NICKNAME_MAX_LENGTH = 16;
+export const MAX_PLAYERS_PER_ROOM = 12;
+
+export interface PlayerPublic {
+  playerId: string;
+  nickname: string;
+  isLeader: boolean;
+  ready: boolean;
+  connected: boolean;
+}
+
+export interface GameModeInfo {
+  id: string;
+  name: string;
+  description: string;
+  supportsTeams: boolean;
+}
+
+export interface RoomState {
+  code: RoomCode;
+  phase: RoomPhase;
+  leaderId: string;
+  players: PlayerPublic[];
+  availableModes: GameModeInfo[];
+  selectedModeId: string | null;
+}
+
+export type RoomError =
+  | "ROOM_NOT_FOUND"
+  | "ROOM_FULL"
+  | "NICKNAME_INVALID"
+  | "INVALID_REQUEST"
+  | "NOT_IN_ROOM"
+  | "NOT_LEADER"
+  | "BAD_PHASE"
+  | "PLAYERS_NOT_READY"
+  | "UNKNOWN_MODE";
+
+export type Ack<T> = { ok: true; data: T } | { ok: false; error: RoomError };
+
+export interface CreateRoomPayload {
+  playerId: string;
+  nickname: string;
+}
+
+export interface JoinRoomPayload {
+  code: RoomCode;
+  playerId: string;
+  nickname: string;
+}
+
+export interface ClientToServerEvents {
+  "room:create": (
+    payload: CreateRoomPayload,
+    ack: (result: Ack<{ code: RoomCode }>) => void,
+  ) => void;
+  /** Also used to re-attach after a refresh or reconnect (same playerId). */
+  "room:join": (
+    payload: JoinRoomPayload,
+    ack: (result: Ack<{ code: RoomCode }>) => void,
+  ) => void;
+  "room:leave": () => void;
+  "player:ready": (payload: { ready: boolean }) => void;
+  /** LOBBY -> MODE_SELECT. Leader only; all other connected players must be ready. */
+  "leader:openModeSelect": (ack: (result: Ack<null>) => void) => void;
+  /** Placeholder in Milestone 1: records the choice; starting the mode comes in Milestone 3. */
+  "leader:selectMode": (
+    payload: { modeId: string },
+    ack: (result: Ack<null>) => void,
+  ) => void;
+}
+
+export interface ServerToClientEvents {
+  /** Full snapshot, sent to everyone in the room on every change. */
+  "room:state": (state: RoomState) => void;
+}
+
+export type InterServerEvents = Record<string, never>;
+
+export interface SocketData {
+  playerId: string | null;
+  roomCode: RoomCode | null;
+}

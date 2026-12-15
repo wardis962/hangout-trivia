@@ -1,0 +1,157 @@
+"use client";
+
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { getSocket } from "@/lib/socket";
+import { getProfileSnapshot, getServerProfileSnapshot, subscribeProfile } from "@/lib/profile";
+import type { RoomError, RoomState } from "@/shared/types";
+
+export default function RoomPage() {
+  const router = useRouter();
+  const params = useParams<{ code: string }>();
+  const code = params.code.toUpperCase();
+
+  const [room, setRoom] = useState<RoomState | null>(null);
+  const profile = useSyncExternalStore(subscribeProfile, getProfileSnapshot, getServerProfileSnapshot);
+  const playerId = profile?.playerId ?? null;
+  const nickname = profile?.nickname ?? null;
+  const [error, setError] = useState<RoomError | "OFFLINE" | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (playerId === null || nickname === null) return; // still hydrating
+    if (!nickname) {
+      router.replace("/");
+      return;
+    }
+
+    const socket = getSocket();
+    // Runs on first connect and on every reconnect, re-attaching the same player.
+    const join = (): void => {
+      setError(null);
+      socket.emit("room:join", { code, playerId, nickname }, (result) => {
+        if (!result.ok) setError(result.error);
+      });
+    };
+    const onState = (state: RoomState): void => setRoom(state);
+    const onDisconnect = (): void => setError("OFFLINE");
+
+    socket.on("connect", join);
+    socket.on("room:state", onState);
+    socket.on("disconnect", onDisconnect);
+    if (socket.connected) join();
+    else socket.connect();
+
+    return () => {
+      socket.off("connect", join);
+      socket.off("room:state", onState);
+      socket.off("disconnect", onDisconnect);
+    };
+  }, [code, router, playerId, nickname]);
+
+  const me = room?.players.find((p) => p.playerId === playerId);
+  const isLeader = !!me?.isLeader;
+
+  function leave(): void {
+    getSocket().emit("room:leave");
+    router.push("/");
+  }
+
+  function openModeSelect(): void {
+    setNotice(null);
+    getSocket().emit("leader:openModeSelect", (result) => {
+      if (!result.ok) {
+        setNotice(result.error === "PLAYERS_NOT_READY" ? "Waiting for everyone to be ready." : result.error);
+      }
+    });
+  }
+
+  if (error === "ROOM_NOT_FOUND" || error === "ROOM_FULL" || error === "BAD_PHASE") {
+    return (
+      <main className="mx-auto flex w-full max-w-sm flex-1 flex-col items-center justify-center gap-4 p-6">
+        <p>{error === "ROOM_NOT_FOUND" ? `Room ${code} doesn't exist.` : "Can't join this room."}</p>
+        <button className="rounded-lg bg-indigo-600 px-4 py-3 text-white" onClick={() => router.push("/")}>
+          Back
+        </button>
+      </main>
+    );
+  }
+
+  if (!room) {
+    return (
+      <main className="flex flex-1 items-center justify-center p-6">
+        <p>{error === "OFFLINE" ? "Can't reach the game server..." : "Joining..."}</p>
+      </main>
+    );
+  }
+
+  return (
+    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col gap-5 p-6">
+      <header className="text-center">
+        <p className="text-sm opacity-70">Room code</p>
+        <h1 className="text-5xl font-bold tracking-widest">{room.code}</h1>
+        <p className="mt-1 text-xs opacity-70">{room.phase === "LOBBY" ? "Lobby" : "Choosing a game mode"}</p>
+      </header>
+
+      {error === "OFFLINE" && <p className="text-center text-sm text-amber-500">Reconnecting...</p>}
+
+      <ul className="flex flex-col gap-2">
+        {room.players.map((p) => (
+          <li
+            key={p.playerId}
+            className="flex items-center justify-between rounded-lg border border-neutral-500 px-3 py-2"
+          >
+            <span className={p.connected ? "" : "opacity-50"}>
+              {p.nickname}
+              {p.playerId === playerId ? " (you)" : ""}
+              {p.isLeader ? " 👑" : ""}
+            </span>
+            <span className="text-sm">{!p.connected ? "offline" : p.ready ? "ready" : "not ready"}</span>
+          </li>
+        ))}
+      </ul>
+
+      {room.phase === "LOBBY" && (
+        <>
+          <button
+            className="rounded-lg border border-indigo-500 px-4 py-3 font-semibold"
+            onClick={() => getSocket().emit("player:ready", { ready: !me?.ready })}
+          >
+            {me?.ready ? "Not ready" : "I'm ready"}
+          </button>
+          {isLeader ? (
+            <button className="rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white" onClick={openModeSelect}>
+              Select game mode
+            </button>
+          ) : (
+            <p className="text-center text-sm opacity-70">Waiting for the leader...</p>
+          )}
+          {notice && <p className="text-center text-sm text-amber-500">{notice}</p>}
+        </>
+      )}
+
+      {room.phase === "MODE_SELECT" && (
+        <section className="flex flex-col gap-2">
+          {room.availableModes.map((mode) => (
+            <button
+              key={mode.id}
+              disabled={!isLeader}
+              onClick={() => getSocket().emit("leader:selectMode", { modeId: mode.id }, () => undefined)}
+              className={`rounded-lg border px-3 py-3 text-left disabled:opacity-70 ${
+                room.selectedModeId === mode.id ? "border-indigo-500 bg-indigo-500/20" : "border-neutral-500"
+              }`}
+            >
+              <span className="block font-semibold">{mode.name}</span>
+              <span className="block text-sm opacity-70">{mode.description}</span>
+            </button>
+          ))}
+          {!isLeader && <p className="text-center text-sm opacity-70">The leader is picking a mode...</p>}
+        </section>
+      )}
+
+      <button className="mt-auto text-sm underline opacity-70" onClick={leave}>
+        Leave room
+      </button>
+    </main>
+  );
+}
