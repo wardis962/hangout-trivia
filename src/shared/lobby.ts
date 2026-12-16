@@ -20,7 +20,16 @@ export interface Rect {
   halfH: number;
 }
 
-export type FurnitureKind = "wardrobe" | "tv" | "bookshelf" | "table" | "sofa" | "plant";
+export type FurnitureKind =
+  | "wardrobe"
+  | "tv"
+  | "bookshelf"
+  | "fireplace"
+  | "armchair"
+  | "lamp"
+  | "table"
+  | "sofa"
+  | "plant";
 
 export interface Furniture extends Rect {
   kind: FurnitureKind;
@@ -30,7 +39,13 @@ export interface Furniture extends Rect {
 export const FURNITURE: readonly Furniture[] = [
   { kind: "wardrobe", x: -7, y: -6.3, halfW: 1.3, halfH: 0.55 },
   { kind: "tv", x: 7, y: -6.3, halfW: 1.5, halfH: 0.55 },
-  { kind: "bookshelf", x: 0, y: -6.5, halfW: 2.2, halfH: 0.4 },
+  { kind: "fireplace", x: 0, y: -6.45, halfW: 1.5, halfH: 0.55 },
+  { kind: "bookshelf", x: -3.6, y: -6.6, halfW: 1.1, halfH: 0.4 },
+  { kind: "bookshelf", x: 3.6, y: -6.6, halfW: 1.1, halfH: 0.4 },
+  { kind: "armchair", x: -2.8, y: -4, halfW: 0.6, halfH: 0.6 },
+  { kind: "armchair", x: 2.8, y: -4, halfW: 0.6, halfH: 0.6 },
+  { kind: "lamp", x: -6, y: -1.3, halfW: 0.25, halfH: 0.25 },
+  { kind: "lamp", x: 6, y: -1.3, halfW: 0.25, halfH: 0.25 },
   { kind: "table", x: 0, y: 0, halfW: 1.6, halfH: 1 },
   { kind: "sofa", x: -6, y: 1.5, halfW: 0.7, halfH: 1.8 },
   { kind: "sofa", x: 6, y: 1.5, halfW: 0.7, halfH: 1.8 },

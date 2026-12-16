@@ -32,11 +32,23 @@ interface LobbySceneProps {
 
 export default function LobbyScene({ players, playerId, controller }: LobbySceneProps) {
   return (
-    <Canvas orthographic dpr={[1, 2]} camera={{ position: [0, 12, 9], zoom: 35, near: 0.1, far: 100 }}>
-      <color attach="background" args={["#1b1f2e"]} />
+    <Canvas orthographic shadows="percentage" dpr={[1, 2]} camera={{ position: [0, 12, 9], zoom: 35, near: 0.1, far: 100 }}>
+      <color attach="background" args={["#1a1216"]} />
       <CameraRig controller={controller} />
-      <ambientLight intensity={1.1} />
-      <directionalLight position={[4, 8, 5]} intensity={1.4} />
+      {/* Warm, low fill so the fire and lamps stand out. */}
+      <hemisphereLight args={["#ffe8cc", "#4a2f3a", 0.9]} />
+      <directionalLight
+        position={[5, 10, 6]}
+        color="#ffdcb0"
+        intensity={1.1}
+        castShadow
+        shadow-mapSize={[1024, 1024]}
+        shadow-camera-left={-12}
+        shadow-camera-right={12}
+        shadow-camera-top={10}
+        shadow-camera-bottom={-10}
+        shadow-bias={-0.001}
+      />
       <Room />
       {players.map((p) => (
         <Avatar key={p.playerId} player={p} isMe={p.playerId === playerId} controller={controller} />
