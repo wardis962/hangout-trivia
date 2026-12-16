@@ -7,12 +7,16 @@ import type {
   ServerToClientEvents,
   SocketData,
 } from "../shared/types";
+import { SYNC_INTERVAL_MS } from "../shared/lobby";
 import {
+  collectDirtyPositions,
   createRoom,
   disconnectPlayer,
+  equipPlayer,
   getRoom,
   joinRoom,
   leaveRoom,
+  movePlayer,
   openModeSelect,
   selectMode,
   setReady,
@@ -35,6 +39,13 @@ function safeAck<T>(ack: unknown): AckFn<T> {
 }
 
 export function registerSocketHandlers(io: TypedServer): void {
+  // One shared timer broadcasts positions for every room that moved (~12 Hz).
+  setInterval(() => {
+    for (const { code, positions } of collectDirtyPositions()) {
+      io.to(code).emit("lobby:positions", positions);
+    }
+  }, SYNC_INTERVAL_MS).unref();
+
   const broadcast = (code: RoomCode): void => {
     const room = getRoom(code);
     if (room) io.to(code).emit("room:state", toRoomState(room));
@@ -87,6 +98,18 @@ export function registerSocketHandlers(io: TypedServer): void {
       const { roomCode, playerId } = socket.data;
       if (!roomCode || !playerId) return;
       if (setReady(roomCode, playerId, payload?.ready)) broadcast(roomCode);
+    });
+
+    socket.on("player:move", (payload) => {
+      const { roomCode, playerId } = socket.data;
+      if (!roomCode || !playerId) return;
+      movePlayer(roomCode, playerId, payload?.x, payload?.y, Date.now());
+    });
+
+    socket.on("player:equip", (payload) => {
+      const { roomCode, playerId } = socket.data;
+      if (!roomCode || !playerId) return;
+      if (equipPlayer(roomCode, playerId, payload)) broadcast(roomCode);
     });
 
     socket.on("leader:openModeSelect", (ack) => {

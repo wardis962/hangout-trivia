@@ -1,15 +1,28 @@
 // Guest profile in localStorage. Call only from effects / event handlers (client side).
+import {
+  DEFAULT_EQUIPPED,
+  STARTING_COINS,
+  findColor,
+  findHat,
+  isValidEquipped,
+  type Equipped,
+} from "@/shared/cosmetics";
+
 export interface GuestProfile {
+  version: number;
   playerId: string;
   nickname: string;
   xp: number;
   level: number;
   coins: number;
+  /** Ids of owned colors and hats. */
   unlockedCosmetics: string[];
-  equippedCosmetics: Record<string, string>;
+  equippedCosmetics: Equipped;
 }
 
 const KEY = "hangout-trivia:profile";
+const VERSION = 2;
+const DEFAULT_UNLOCKED = [DEFAULT_EQUIPPED.color, DEFAULT_EQUIPPED.hat];
 
 // crypto.randomUUID is unavailable on plain http://<lan-ip> (not a secure context),
 // so build the id from getRandomValues, which works everywhere.
@@ -44,35 +57,44 @@ export function loadProfile(): GuestProfile {
   return cached;
 }
 
+function freshProfile(playerId: string, nickname: string): GuestProfile {
+  return {
+    version: VERSION,
+    playerId,
+    nickname,
+    xp: 0,
+    level: 1,
+    coins: STARTING_COINS,
+    unlockedCosmetics: [...DEFAULT_UNLOCKED],
+    equippedCosmetics: { ...DEFAULT_EQUIPPED },
+  };
+}
+
 function readOrCreateProfile(): GuestProfile {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<GuestProfile>;
       if (typeof parsed.playerId === "string" && parsed.playerId.length >= 8) {
-        return {
-          playerId: parsed.playerId,
-          nickname: typeof parsed.nickname === "string" ? parsed.nickname : "",
-          xp: parsed.xp ?? 0,
-          level: parsed.level ?? 1,
-          coins: parsed.coins ?? 0,
-          unlockedCosmetics: parsed.unlockedCosmetics ?? [],
-          equippedCosmetics: parsed.equippedCosmetics ?? {},
-        };
+        const base = freshProfile(parsed.playerId, typeof parsed.nickname === "string" ? parsed.nickname : "");
+        // Profiles from before cosmetics existed (no version) get the starting coins.
+        if (parsed.version === VERSION) {
+          base.xp = parsed.xp ?? 0;
+          base.level = parsed.level ?? 1;
+          base.coins = parsed.coins ?? STARTING_COINS;
+          base.unlockedCosmetics = Array.from(
+            new Set([...DEFAULT_UNLOCKED, ...(parsed.unlockedCosmetics ?? [])]),
+          );
+          if (isValidEquipped(parsed.equippedCosmetics)) base.equippedCosmetics = parsed.equippedCosmetics;
+        }
+        persist(base);
+        return base;
       }
     }
   } catch {
     // corrupted storage: fall through and create a fresh profile
   }
-  const fresh: GuestProfile = {
-    playerId: newPlayerId(),
-    nickname: "",
-    xp: 0,
-    level: 1,
-    coins: 0,
-    unlockedCosmetics: [],
-    equippedCosmetics: {},
-  };
+  const fresh = freshProfile(newPlayerId(), "");
   persist(fresh);
   return fresh;
 }
@@ -89,4 +111,26 @@ function persist(profile: GuestProfile): void {
   } catch {
     // storage full or blocked (private mode): play on without persistence
   }
+}
+
+/** Buys an item with coins. Returns false if already owned, unknown, or too expensive. */
+export function buyCosmetic(kind: "color" | "hat", id: string): boolean {
+  const profile = loadProfile();
+  const item = kind === "color" ? findColor(id) : findHat(id);
+  if (!item || profile.unlockedCosmetics.includes(id) || profile.coins < item.price) return false;
+  saveProfile({
+    ...profile,
+    coins: profile.coins - item.price,
+    unlockedCosmetics: [...profile.unlockedCosmetics, id],
+  });
+  return true;
+}
+
+/** Equips an owned item. Returns the new loadout, or null if not owned. */
+export function equipCosmetic(kind: "color" | "hat", id: string): Equipped | null {
+  const profile = loadProfile();
+  if (!profile.unlockedCosmetics.includes(id)) return null;
+  const equippedCosmetics: Equipped = { ...profile.equippedCosmetics, [kind]: id };
+  saveProfile({ ...profile, equippedCosmetics });
+  return equippedCosmetics;
 }

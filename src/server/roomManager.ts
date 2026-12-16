@@ -4,12 +4,19 @@ import {
   NICKNAME_MAX_LENGTH,
   ROOM_CODE_LENGTH,
   type Ack,
+  type PlayerPosition,
   type PlayerPublic,
   type RoomCode,
   type RoomError,
   type RoomPhase,
   type RoomState,
 } from "../shared/types";
+import {
+  DEFAULT_EQUIPPED,
+  isValidEquipped,
+  type Equipped,
+} from "../shared/cosmetics";
+import { MAX_SERVER_SPEED, SPAWN_POINT, clampToRoom, moveWithCollision } from "../shared/lobby";
 import { getMode, listModeInfo } from "./modes/registry";
 
 interface Player {
@@ -19,6 +26,10 @@ interface Player {
   connected: boolean;
   /** Current socket; used to ignore disconnects from stale sockets (refresh, StrictMode). */
   socketId: string | null;
+  x: number;
+  y: number;
+  lastMoveAt: number;
+  equipped: Equipped;
 }
 
 interface Room {
@@ -29,6 +40,8 @@ interface Room {
   selectedModeId: string | null;
   /** Pending cleanup when everyone is offline; cancelled on rejoin. */
   emptyTimer: ReturnType<typeof setTimeout> | null;
+  /** Someone moved since the last position broadcast. */
+  positionsDirty: boolean;
 }
 
 // Keep an all-offline room alive briefly so refreshes and app-switching don't destroy it.
@@ -58,6 +71,23 @@ function isPlayerId(raw: unknown): raw is string {
   return typeof raw === "string" && raw.length >= 8 && raw.length <= 64;
 }
 
+function newPlayer(playerId: string, nickname: string, socketId: string): Player {
+  // Spawn near the same point with a small spread so avatars do not stack.
+  const spread = () => (Math.random() - 0.5) * 2;
+  const spawn = clampToRoom(SPAWN_POINT.x + spread(), SPAWN_POINT.y + spread() * 0.5);
+  return {
+    playerId,
+    nickname,
+    ready: false,
+    connected: true,
+    socketId,
+    x: spawn.x,
+    y: spawn.y,
+    lastMoveAt: Date.now(),
+    equipped: { ...DEFAULT_EQUIPPED },
+  };
+}
+
 function generateCode(): RoomCode {
   for (;;) {
     let code = "";
@@ -75,6 +105,9 @@ export function toRoomState(room: Room): RoomState {
     isLeader: p.playerId === room.leaderId,
     ready: p.ready,
     connected: p.connected,
+    x: p.x,
+    y: p.y,
+    equipped: p.equipped,
   }));
   return {
     code: room.code,
@@ -105,8 +138,9 @@ export function createRoom(
     players: new Map(),
     selectedModeId: null,
     emptyTimer: null,
+    positionsDirty: false,
   };
-  room.players.set(playerId, { playerId, nickname, ready: false, connected: true, socketId });
+  room.players.set(playerId, newPlayer(playerId, nickname, socketId));
   rooms.set(room.code, room);
   return { ok: true, data: { room } };
 }
@@ -135,7 +169,7 @@ export function joinRoom(
   if (!nickname) return fail("NICKNAME_INVALID");
   if (room.phase !== "LOBBY") return fail("BAD_PHASE");
   if (room.players.size >= MAX_PLAYERS_PER_ROOM) return fail("ROOM_FULL");
-  room.players.set(playerId, { playerId, nickname, ready: false, connected: true, socketId });
+  room.players.set(playerId, newPlayer(playerId, nickname, socketId));
   cancelEmptyTimer(room);
   return { ok: true, data: { room } };
 }
@@ -223,4 +257,48 @@ export function selectMode(
   if (typeof modeId !== "string" || !getMode(modeId)) return fail("UNKNOWN_MODE");
   room.selectedModeId = modeId;
   return { ok: true, data: { room } };
+}
+
+export function movePlayer(code: RoomCode, playerId: string, x: unknown, y: unknown, now: number): void {
+  const room = rooms.get(code);
+  const player = room?.players.get(playerId);
+  if (!room || !player || room.phase !== "LOBBY") return;
+  if (typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y)) return;
+
+  // Anti-teleport: cap how far a player can travel since their last accepted move.
+  const dt = Math.min(Math.max(now - player.lastMoveAt, 0), 250) / 1000;
+  player.lastMoveAt = now;
+  const maxStep = MAX_SERVER_SPEED * Math.max(dt, 0.05);
+  const target = clampToRoom(x, y);
+  const dx = target.x - player.x;
+  const dy = target.y - player.y;
+  const dist = Math.hypot(dx, dy);
+  const scale = dist > maxStep ? maxStep / dist : 1;
+  const next = moveWithCollision(player, { x: player.x + dx * scale, y: player.y + dy * scale });
+  if (next.x === player.x && next.y === player.y) return;
+  player.x = next.x;
+  player.y = next.y;
+  room.positionsDirty = true;
+}
+
+export function equipPlayer(code: RoomCode, playerId: string, equipped: unknown): Room | null {
+  const room = rooms.get(code);
+  const player = room?.players.get(playerId);
+  if (!room || !player || !isValidEquipped(equipped)) return null;
+  player.equipped = { color: equipped.color, hat: equipped.hat };
+  return room;
+}
+
+/** Rooms with fresh movement, as lightweight position lists. Clears each room's dirty flag. */
+export function collectDirtyPositions(): { code: RoomCode; positions: PlayerPosition[] }[] {
+  const out: { code: RoomCode; positions: PlayerPosition[] }[] = [];
+  for (const room of rooms.values()) {
+    if (!room.positionsDirty) continue;
+    room.positionsDirty = false;
+    out.push({
+      code: room.code,
+      positions: Array.from(room.players.values(), (p) => ({ playerId: p.playerId, x: p.x, y: p.y })),
+    });
+  }
+  return out;
 }

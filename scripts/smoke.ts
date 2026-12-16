@@ -112,6 +112,60 @@ async function main(): Promise<void> {
   );
   check("server still responds", stillAlive.ok);
 
+  console.log("movement and cosmetics");
+  const mvId = "mover-player-00004";
+  const watchId = "watch-player-00005";
+  const m = await connect();
+  const w = await connect();
+  const mvCreated = await call<{ code: RoomCode }>((cb) =>
+    m.emit("room:create", { playerId: mvId, nickname: "Mover" }, cb),
+  );
+  if (!mvCreated.ok) throw new Error("mover create failed");
+  const mvCode = mvCreated.data.code;
+  const watcherJoined = nextState(w, (s) => s.players.length === 2);
+  await call((cb) => w.emit("room:join", { code: mvCode, playerId: watchId, nickname: "Watcher" }, cb));
+  const before = (await watcherJoined).players.find((p) => p.playerId === mvId);
+  check("spawns inside the room", !!before && Math.abs(before.x) < 10 && Math.abs(before.y) < 7, before);
+
+  const nextPositions = (): Promise<{ playerId: string; x: number; y: number }[]> =>
+    new Promise((resolve) => w.once("lobby:positions", resolve));
+  await new Promise((r) => setTimeout(r, 300));
+  const moved = nextPositions();
+  m.emit("player:move", { x: 999, y: 999 });
+  const after1 = (await moved).find((p) => p.playerId === mvId);
+  check(
+    "teleport is clamped to the room and limited by speed",
+    !!before && !!after1 && after1.x <= 10 && after1.y <= 7 && Math.hypot(after1.x - before.x, after1.y - before.y) <= 1.6,
+    { before, after1 },
+  );
+  m.emit("player:move", { x: Number.NaN, y: "bad" } as unknown as { x: number; y: number });
+
+  // Walk straight at the central table (top edge y = 1, avatar radius 0.4): must stop outside it.
+  let last = after1;
+  for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 120));
+    const update = new Promise<{ playerId: string; x: number; y: number }[] | null>((resolve) => {
+      w.once("lobby:positions", resolve);
+      setTimeout(() => resolve(null), 250);
+    });
+    m.emit("player:move", { x: 0, y: 0 });
+    last = (await update)?.find((p) => p.playerId === mvId) ?? last;
+  }
+  check("furniture blocks movement", !!last && !(Math.abs(last.x) < 1.99 && Math.abs(last.y) < 1.39), last);
+
+  const equipped = nextState(w, (s) => s.players.some((p) => p.playerId === mvId && p.equipped.hat === "crown"));
+  m.emit("player:equip", { color: "red", hat: "crown" });
+  const eq = (await equipped).players.find((p) => p.playerId === mvId);
+  check("valid equip is broadcast", eq?.equipped.color === "red" && eq.equipped.hat === "crown", eq);
+  m.emit("player:equip", { color: "not-a-color", hat: "none" });
+  await new Promise((r) => setTimeout(r, 200));
+  const recheck = nextState(w, (s) => s.players.length === 2);
+  w.emit("player:ready", { ready: true }); // forces a fresh snapshot
+  const still = (await recheck).players.find((p) => p.playerId === mvId);
+  check("invalid equip is ignored", still?.equipped.color === "red", still);
+  m.disconnect();
+  w.disconnect();
+
   console.log("solo room survives a refresh");
   const soloId = "solo-player-00003";
   const s1 = await connect();

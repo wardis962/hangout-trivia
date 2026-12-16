@@ -1,6 +1,8 @@
 // Shared contracts imported by both the Next.js client and the Socket.io server.
 // Never put server-only data (e.g. correctIndex, validAnswers) in these types.
 
+import type { Equipped } from "./cosmetics";
+
 export type RoomPhase = "LOBBY" | "MODE_SELECT" | "MODE_ACTIVE" | "PODIUM";
 
 /** 4 uppercase letters, e.g. "KQRT". */
@@ -16,6 +18,15 @@ export interface PlayerPublic {
   isLeader: boolean;
   ready: boolean;
   connected: boolean;
+  x: number;
+  y: number;
+  equipped: Equipped;
+}
+
+export interface PlayerPosition {
+  playerId: string;
+  x: number;
+  y: number;
 }
 
 export interface GameModeInfo {
@@ -70,6 +81,9 @@ export interface ClientToServerEvents {
   ) => void;
   "room:leave": () => void;
   "player:ready": (payload: { ready: boolean }) => void;
+  /** Lobby only. The server clamps to the room and limits speed. */
+  "player:move": (payload: { x: number; y: number }) => void;
+  "player:equip": (payload: Equipped) => void;
   /** LOBBY -> MODE_SELECT. Leader only; all other connected players must be ready. */
   "leader:openModeSelect": (ack: (result: Ack<null>) => void) => void;
   /** Placeholder in Milestone 1: records the choice; starting the mode comes in Milestone 3. */
@@ -82,6 +96,8 @@ export interface ClientToServerEvents {
 export interface ServerToClientEvents {
   /** Full snapshot, sent to everyone in the room on every change. */
   "room:state": (state: RoomState) => void;
+  /** Lightweight position updates at ~12 Hz while someone is moving. */
+  "lobby:positions": (positions: PlayerPosition[]) => void;
 }
 
 export type InterServerEvents = Record<string, never>;
