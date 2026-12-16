@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import type { Group } from "three";
@@ -8,10 +8,49 @@ import { findColor } from "@/shared/cosmetics";
 import type { PlayerPublic } from "@/shared/types";
 import type { LobbyController } from "./useLobbyController";
 
-const BODY_Y = 0.78;
-const BODY_RADIUS = 0.38;
-const BODY_LENGTH = 0.4;
-const HEAD_RADIUS = 0.32; // hats are sized against this
+const HEAD_RADIUS = 0.32; // hats are modelled against this, then scaled up to the chibi head
+const CHIBI_HEAD_RADIUS = 0.44;
+const CHIBI_HEAD_Y = 1.3;
+const SKIN_TONES = ["#f6d3b3", "#e8b48c", "#c98d63", "#8d5a3b"];
+const HAIR_COLORS = ["#2b1d14", "#6b4226", "#c9913b", "#1c1c22", "#9a3d24"];
+const PANTS_COLOR = "#2f3550";
+
+/** Stable small hash, so each player keeps the same skin and hair across clients and reloads. */
+function hash(text: string): number {
+  let h = 0;
+  for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+/** An arm or leg that pivots from its top, so it can swing. */
+function Limb({
+  limbRef,
+  position,
+  length,
+  radius,
+  color,
+  endColor,
+}: {
+  limbRef: RefObject<Group | null>;
+  position: [number, number, number];
+  length: number;
+  radius: number;
+  color: string;
+  endColor: string;
+}) {
+  return (
+    <group ref={limbRef} position={position}>
+      <mesh position={[0, -length / 2, 0]}>
+        <capsuleGeometry args={[radius, length - radius, 4, 8]} />
+        <meshStandardMaterial color={color} />
+      </mesh>
+      <mesh position={[0, -length, 0]}>
+        <sphereGeometry args={[radius * 1.15, 8, 8]} />
+        <meshStandardMaterial color={endColor} />
+      </mesh>
+    </group>
+  );
+}
 
 /** Placeholder hats, attached at the HeadSocket. Swap for real models later. */
 function Hat({ id }: { id: string }) {
@@ -19,11 +58,11 @@ function Hat({ id }: { id: string }) {
     case "cap":
       return (
         <group>
-          <mesh position={[0, 0.08, 0]}>
+          <mesh position={[0, -0.15, 0]}>
             <sphereGeometry args={[HEAD_RADIUS + 0.03, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
             <meshStandardMaterial color="#d33" />
           </mesh>
-          <mesh position={[0, 0.03, 0.3]}>
+          <mesh position={[0, -0.14, 0.3]}>
             <boxGeometry args={[0.36, 0.04, 0.3]} />
             <meshStandardMaterial color="#a22" />
           </mesh>
@@ -82,6 +121,13 @@ export default function Avatar({ player, isMe, controller }: AvatarProps) {
   const groupRef = useRef<Group>(null);
   const bodyRef = useRef<Group>(null);
   const placedRef = useRef(false);
+  const leftArm = useRef<Group>(null);
+  const rightArm = useRef<Group>(null);
+  const leftLeg = useRef<Group>(null);
+  const rightLeg = useRef<Group>(null);
+  const seed = hash(player.playerId);
+  const skin = SKIN_TONES[seed % SKIN_TONES.length];
+  const hair = HAIR_COLORS[(seed >>> 3) % HAIR_COLORS.length];
   const color = findColor(player.equipped.color)?.hex ?? "#4f7cff";
 
   // Positions live in refs and are applied here every frame, so React never re-renders for movement.
@@ -112,7 +158,13 @@ export default function Avatar({ player, isMe, controller }: AvatarProps) {
       const diff = Math.atan2(Math.sin(want - body.rotation.y), Math.cos(want - body.rotation.y));
       body.rotation.y += diff * Math.min(1, dt * 12);
     }
-    body.position.y = moving ? Math.abs(Math.sin(clock.elapsedTime * 11)) * 0.1 : 0;
+    const phase = clock.elapsedTime * 11;
+    body.position.y = moving ? Math.abs(Math.sin(phase)) * 0.06 : 0;
+    const swing = moving ? Math.sin(phase) * 0.8 : 0;
+    if (leftArm.current) leftArm.current.rotation.x = swing;
+    if (rightArm.current) rightArm.current.rotation.x = -swing;
+    if (leftLeg.current) leftLeg.current.rotation.x = -swing;
+    if (rightLeg.current) rightLeg.current.rotation.x = swing;
   });
 
   return (
@@ -122,31 +174,41 @@ export default function Avatar({ player, isMe, controller }: AvatarProps) {
         <meshBasicMaterial color="#000" transparent opacity={0.25} />
       </mesh>
       <group ref={bodyRef}>
-        {[-0.17, 0.17].map((x) => (
-          <mesh key={x} position={[x, 0.17, 0]}>
-            <cylinderGeometry args={[0.13, 0.14, 0.34, 10]} />
-            <meshStandardMaterial color={color} />
+        <Limb limbRef={leftLeg} position={[-0.14, 0.42, 0]} length={0.34} radius={0.1} color={PANTS_COLOR} endColor="#20222c" />
+        <Limb limbRef={rightLeg} position={[0.14, 0.42, 0]} length={0.34} radius={0.1} color={PANTS_COLOR} endColor="#20222c" />
+        {/* Shirt carries the chosen color. */}
+        <mesh position={[0, 0.64, 0]}>
+          <cylinderGeometry args={[0.22, 0.31, 0.5, 12]} />
+          <meshStandardMaterial color={color} />
+        </mesh>
+        <Limb limbRef={leftArm} position={[-0.31, 0.84, 0]} length={0.34} radius={0.08} color={color} endColor={skin} />
+        <Limb limbRef={rightArm} position={[0.31, 0.84, 0]} length={0.34} radius={0.08} color={color} endColor={skin} />
+
+        <mesh position={[0, CHIBI_HEAD_Y, 0]}>
+          <sphereGeometry args={[CHIBI_HEAD_RADIUS, 20, 16]} />
+          <meshStandardMaterial color={skin} />
+        </mesh>
+        {/* Hair: a cap tipped backwards so the face stays clear. */}
+        <mesh position={[0, CHIBI_HEAD_Y, 0]} rotation={[-0.55, 0, 0]}>
+          <sphereGeometry args={[CHIBI_HEAD_RADIUS + 0.025, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.52]} />
+          <meshStandardMaterial color={hair} />
+        </mesh>
+        {[-0.15, 0.15].map((x) => (
+          <mesh key={x} position={[x, CHIBI_HEAD_Y - 0.02, CHIBI_HEAD_RADIUS - 0.03]}>
+            <sphereGeometry args={[0.06, 10, 10]} />
+            <meshStandardMaterial color="#1b1b22" />
           </mesh>
         ))}
-        <mesh position={[0, BODY_Y, 0]}>
-          <capsuleGeometry args={[BODY_RADIUS, BODY_LENGTH, 6, 16]} />
-          <meshStandardMaterial color={color} />
-        </mesh>
-        {/* Visor on the front, backpack behind. */}
-        <mesh position={[0, BODY_Y + 0.22, BODY_RADIUS - 0.06]} scale={[1.5, 0.95, 0.7]}>
-          <sphereGeometry args={[0.18, 16, 10]} />
-          <meshStandardMaterial color="#bfe8ff" roughness={0.2} />
-        </mesh>
-        <mesh position={[0, BODY_Y - 0.05, -BODY_RADIUS - 0.06]}>
-          <boxGeometry args={[0.42, 0.55, 0.22]} />
-          <meshStandardMaterial color={color} />
-        </mesh>
         {/* HeadSocket: hats attach here, at the top of the head. */}
-        <group name="HeadSocket" position={[0, BODY_Y + BODY_LENGTH / 2 + BODY_RADIUS - 0.05, 0]}>
+        <group
+          name="HeadSocket"
+          position={[0, CHIBI_HEAD_Y + CHIBI_HEAD_RADIUS - 0.08, 0]}
+          scale={CHIBI_HEAD_RADIUS / HEAD_RADIUS}
+        >
           <Hat id={player.equipped.hat} />
         </group>
       </group>
-      <Html center position={[0, 2.3, 0]} style={{ pointerEvents: "none" }} zIndexRange={[5, 0]}>
+      <Html center position={[0, 2.6, 0]} style={{ pointerEvents: "none" }} zIndexRange={[5, 0]}>
         <span
           className={`whitespace-nowrap rounded bg-black/60 px-1.5 py-0.5 text-xs text-white ${
             isMe ? "font-bold" : ""
