@@ -125,7 +125,7 @@ async function main(): Promise<void> {
   const watcherJoined = nextState(w, (s) => s.players.length === 2);
   await call((cb) => w.emit("room:join", { code: mvCode, playerId: watchId, nickname: "Watcher" }, cb));
   const before = (await watcherJoined).players.find((p) => p.playerId === mvId);
-  check("spawns inside the room", !!before && Math.abs(before.x) < 6 && Math.abs(before.y) < 4, before);
+  check("spawns inside the room", !!before && Math.abs(before.x) < 10 && Math.abs(before.y) < 7, before);
 
   const nextPositions = (): Promise<{ playerId: string; x: number; y: number }[]> =>
     new Promise((resolve) => w.once("lobby:positions", resolve));
@@ -135,10 +135,23 @@ async function main(): Promise<void> {
   const after1 = (await moved).find((p) => p.playerId === mvId);
   check(
     "teleport is clamped to the room and limited by speed",
-    !!before && !!after1 && after1.x <= 6 && after1.y <= 4 && Math.hypot(after1.x - before.x, after1.y - before.y) <= 1.6,
+    !!before && !!after1 && after1.x <= 10 && after1.y <= 7 && Math.hypot(after1.x - before.x, after1.y - before.y) <= 1.6,
     { before, after1 },
   );
   m.emit("player:move", { x: Number.NaN, y: "bad" } as unknown as { x: number; y: number });
+
+  // Walk straight at the central table (top edge y = 1, avatar radius 0.4): must stop outside it.
+  let last = after1;
+  for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 120));
+    const update = new Promise<{ playerId: string; x: number; y: number }[] | null>((resolve) => {
+      w.once("lobby:positions", resolve);
+      setTimeout(() => resolve(null), 250);
+    });
+    m.emit("player:move", { x: 0, y: 0 });
+    last = (await update)?.find((p) => p.playerId === mvId) ?? last;
+  }
+  check("furniture blocks movement", !!last && !(Math.abs(last.x) < 1.99 && Math.abs(last.y) < 1.39), last);
 
   const equipped = nextState(w, (s) => s.players.some((p) => p.playerId === mvId && p.equipped.hat === "crown"));
   m.emit("player:equip", { color: "red", hat: "crown" });

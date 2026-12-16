@@ -4,11 +4,11 @@ import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
 import { getSocket } from "@/lib/socket";
 import {
   MOVE_SPEED,
-  READY_PAD_ZONE,
+  READY_ZONE,
   SYNC_INTERVAL_MS,
   WARDROBE_ZONE,
-  clampToRoom,
   inRect,
+  moveWithCollision,
 } from "@/shared/lobby";
 import type { PlayerPosition, RoomState } from "@/shared/types";
 
@@ -41,7 +41,7 @@ const KEY_DIRS: Record<string, Vec2> = {
 
 function zoneAt(x: number, y: number): Zone {
   if (inRect(x, y, WARDROBE_ZONE)) return "wardrobe";
-  if (inRect(x, y, READY_PAD_ZONE)) return "ready";
+  if (inRect(x, y, READY_ZONE)) return "ready";
   return null;
 }
 
@@ -138,10 +138,10 @@ export function useLobbyController(
       }
 
       if (len > 0) {
-        const next = clampToRoom(
-          myPosRef.current.x + ix * MOVE_SPEED * dt,
-          myPosRef.current.y + iy * MOVE_SPEED * dt,
-        );
+        const next = moveWithCollision(myPosRef.current, {
+          x: myPosRef.current.x + ix * MOVE_SPEED * dt,
+          y: myPosRef.current.y + iy * MOVE_SPEED * dt,
+        });
         myPosRef.current.x = next.x;
         myPosRef.current.y = next.y;
       }
@@ -157,8 +157,6 @@ export function useLobbyController(
 
       const nowZone = zoneAt(myPosRef.current.x, myPosRef.current.y);
       if (nowZone !== zone) {
-        if (nowZone === "ready") socket.emit("player:ready", { ready: true });
-        else if (zone === "ready") socket.emit("player:ready", { ready: false });
         zone = nowZone;
         zoneCallbackRef.current(nowZone);
       }

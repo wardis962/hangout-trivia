@@ -16,7 +16,7 @@ import {
   isValidEquipped,
   type Equipped,
 } from "../shared/cosmetics";
-import { MAX_SERVER_SPEED, SPAWN_POINT, clampToRoom } from "../shared/lobby";
+import { MAX_SERVER_SPEED, SPAWN_POINT, clampToRoom, moveWithCollision } from "../shared/lobby";
 import { getMode, listModeInfo } from "./modes/registry";
 
 interface Player {
@@ -274,7 +274,7 @@ export function movePlayer(code: RoomCode, playerId: string, x: unknown, y: unkn
   const dy = target.y - player.y;
   const dist = Math.hypot(dx, dy);
   const scale = dist > maxStep ? maxStep / dist : 1;
-  const next = clampToRoom(player.x + dx * scale, player.y + dy * scale);
+  const next = moveWithCollision(player, { x: player.x + dx * scale, y: player.y + dy * scale });
   if (next.x === player.x && next.y === player.y) return;
   player.x = next.x;
   player.y = next.y;
