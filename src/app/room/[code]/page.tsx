@@ -77,10 +77,28 @@ export default function RoomPage() {
   const myReady = !!me?.ready;
   const inLobby = room?.phase === "LOBBY";
 
+  const openModeSelect = useCallback((): void => {
+    setNotice(null);
+    getSocket().emit("leader:openModeSelect", (result) => {
+      if (!result.ok) {
+        setNotice(result.error === "PLAYERS_NOT_READY" ? "Waiting for everyone to be ready." : result.error);
+      }
+    });
+  }, []);
+
   const interact = useCallback((): void => {
     if (zone === "wardrobe") setWardrobeOpen((open) => !open);
-    else if (zone === "ready") getSocket().emit("player:ready", { ready: !myReady });
-  }, [zone, myReady]);
+    else if (zone === "ready") {
+      // The same big button starts the game for the leader and readies everyone else.
+      if (isLeader) openModeSelect();
+      else getSocket().emit("player:ready", { ready: !myReady });
+    }
+  }, [zone, myReady, isLeader, openModeSelect]);
+
+  const guests = room?.players.filter((p) => !p.isLeader) ?? [];
+  const readyCount = guests.filter((p) => p.ready).length;
+  const actionLabel =
+    zone === "wardrobe" ? "👕 Change outfit" : isLeader ? "▶ Start game" : myReady ? "✖ Unready" : "✔ Ready up";
 
   // Keyboard shortcut for the Use button.
   useEffect(() => {
@@ -101,14 +119,6 @@ export default function RoomPage() {
     router.push("/");
   }
 
-  function openModeSelect(): void {
-    setNotice(null);
-    getSocket().emit("leader:openModeSelect", (result) => {
-      if (!result.ok) {
-        setNotice(result.error === "PLAYERS_NOT_READY" ? "Waiting for everyone to be ready." : result.error);
-      }
-    });
-  }
 
   if (error === "ROOM_NOT_FOUND" || error === "ROOM_FULL" || error === "BAD_PHASE") {
     return (
@@ -155,14 +165,25 @@ export default function RoomPage() {
 
       {room.phase === "LOBBY" && playerId && profile && (
         <div className="relative h-[62vh] min-h-[360px] overflow-hidden rounded-xl bg-neutral-800">
-          <LobbyScene players={room.players} playerId={playerId} controller={controller} />
+          <LobbyScene
+            players={room.players}
+            playerId={playerId}
+            controller={controller}
+            stations={{
+              zone,
+              // For the leader the button turns green once everyone else is ready.
+              ready: isLeader ? readyCount === guests.length : myReady,
+              readyLabel: `${readyCount}/${guests.length} ready`,
+              onUse: interact,
+            }}
+          />
           <Joystick onChange={controller.setJoystick} />
           {zone && !wardrobeOpen && (
             <button
-              className="absolute bottom-6 right-4 z-10 rounded-full bg-amber-400 px-6 py-4 font-bold text-neutral-900 shadow-lg"
+              className="absolute bottom-8 right-4 z-10 animate-pulse rounded-full border-4 border-white/70 bg-amber-400 px-6 py-5 text-lg font-bold text-neutral-900 shadow-xl active:scale-95"
               onClick={interact}
             >
-              {zone === "wardrobe" ? "Use wardrobe" : myReady ? "Unready" : "Ready up"}
+              {actionLabel}
             </button>
           )}
           {wardrobeOpen && (

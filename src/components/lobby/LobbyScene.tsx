@@ -4,7 +4,7 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { ROOM_HALF_HEIGHT, ROOM_HALF_WIDTH, clamp } from "@/shared/lobby";
 import type { PlayerPublic } from "@/shared/types";
 import Avatar from "./Avatar";
-import Room from "./Room";
+import Room, { type RoomProps } from "./Room";
 import type { LobbyController } from "./useLobbyController";
 
 /** Fixed-angle orthographic camera that follows the local player, stopping near the walls. */
@@ -28,9 +28,10 @@ interface LobbySceneProps {
   players: PlayerPublic[];
   playerId: string;
   controller: LobbyController;
+  stations: RoomProps;
 }
 
-export default function LobbyScene({ players, playerId, controller }: LobbySceneProps) {
+export default function LobbyScene({ players, playerId, controller, stations }: LobbySceneProps) {
   return (
     <Canvas orthographic shadows="percentage" dpr={[1, 2]} camera={{ position: [0, 12, 9], zoom: 35, near: 0.1, far: 100 }}>
       <color attach="background" args={["#1a1216"]} />
@@ -49,7 +50,7 @@ export default function LobbyScene({ players, playerId, controller }: LobbyScene
         shadow-camera-bottom={-10}
         shadow-bias={-0.001}
       />
-      <Room />
+      <Room {...stations} />
       {players.map((p) => (
         <Avatar key={p.playerId} player={p} isMe={p.playerId === playerId} controller={controller} />
       ))}

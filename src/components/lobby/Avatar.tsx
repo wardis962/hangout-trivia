@@ -121,6 +121,11 @@ export default function Avatar({ player, isMe, controller }: AvatarProps) {
   const groupRef = useRef<Group>(null);
   const bodyRef = useRef<Group>(null);
   const placedRef = useRef(false);
+  // One-off animations: a hop when readying up, a spin when changing outfit.
+  const look = `${player.equipped.color}/${player.equipped.hat}`;
+  const seenRef = useRef({ look, ready: player.ready });
+  const hopRef = useRef(0);
+  const spinRef = useRef(0);
   const leftArm = useRef<Group>(null);
   const rightArm = useRef<Group>(null);
   const leftLeg = useRef<Group>(null);
@@ -160,6 +165,19 @@ export default function Avatar({ player, isMe, controller }: AvatarProps) {
     }
     const phase = clock.elapsedTime * 11;
     body.position.y = moving ? Math.abs(Math.sin(phase)) * 0.06 : 0;
+
+    const seen = seenRef.current;
+    if (seen.look !== look) spinRef.current = 1;
+    if (!seen.ready && player.ready) hopRef.current = 1;
+    seenRef.current = { look, ready: player.ready };
+    if (hopRef.current > 0) {
+      hopRef.current = Math.max(0, hopRef.current - dt * 2);
+      body.position.y += Math.sin(hopRef.current * Math.PI) * 0.7;
+    }
+    if (spinRef.current > 0) {
+      spinRef.current = Math.max(0, spinRef.current - dt * 1.8);
+      body.rotation.y = spinRef.current * Math.PI * 4; // two turns, ending facing the camera
+    }
     const swing = moving ? Math.sin(phase) * 0.8 : 0;
     if (leftArm.current) leftArm.current.rotation.x = swing;
     if (rightArm.current) rightArm.current.rotation.x = -swing;
@@ -214,6 +232,7 @@ export default function Avatar({ player, isMe, controller }: AvatarProps) {
             isMe ? "font-bold" : ""
           }`}
         >
+          {player.ready && <span className="mr-1 text-emerald-400">✓</span>}
           {player.nickname}
         </span>
       </Html>

@@ -3,16 +3,16 @@
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
-import type { Group, PointLight } from "three";
+import type { Group, Mesh, PointLight } from "three";
 import {
   FURNITURE,
-  READY_ZONE,
   ROOM_HALF_HEIGHT,
   ROOM_HALF_WIDTH,
   WARDROBE_ZONE,
   type Furniture,
   type Rect,
 } from "@/shared/lobby";
+import type { Zone } from "./useLobbyController";
 
 const WALL_HEIGHT = 2.8;
 const BACK_WALL_Z = -ROOM_HALF_HEIGHT;
@@ -72,8 +72,98 @@ function Fire() {
   );
 }
 
+/** Two doors that swing open while the local player stands at the wardrobe. */
+function Wardrobe({ w, d, open, onUse }: { w: number; d: number; open: boolean; onUse: () => void }) {
+  const left = useRef<Group>(null);
+  const right = useRef<Group>(null);
+  useFrame((_, dt) => {
+    const target = open ? 1.9 : 0;
+    const k = Math.min(1, dt * 8);
+    if (left.current) left.current.rotation.y += (-target - left.current.rotation.y) * k;
+    if (right.current) right.current.rotation.y += (target - right.current.rotation.y) * k;
+  });
+  const door = w / 2;
+  return (
+    <group
+      onClick={(e) => {
+        e.stopPropagation();
+        onUse();
+      }}
+    >
+      <Box size={[w, 2, d * 0.5]} position={[0, 1, -d * 0.25]} color="#5a3720" />
+      {/* Clothes visible once the doors open. */}
+      {["#ef4b4b", "#4f7cff", "#3fbf6b", "#f2c230", "#9b5de5"].map((c, i) => (
+        <Box key={c} size={[0.3, 0.9, 0.12]} position={[-0.8 + i * 0.4, 1.15, 0.05]} color={c} />
+      ))}
+      {open && <pointLight position={[0, 1.6, 0.4]} color="#ffe2b0" intensity={4} distance={3} />}
+      {[
+        { ref: left, side: -1 },
+        { ref: right, side: 1 },
+      ].map(({ ref, side }) => (
+        <group key={side} ref={ref} position={[side * door, 0, d / 2]}>
+          <Box size={[door - 0.02, 1.95, 0.08]} position={[(-side * door) / 2, 1, 0]} color="#8a5a35" />
+          <Box size={[0.08, 0.3, 0.06]} position={[-side * (door - 0.18), 1, 0.07]} color="#f2c230" />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** The big button on the center table: red when not ready, green and pushed in when ready. */
+function ReadyButton({
+  pressed,
+  near,
+  label,
+  onUse,
+}: {
+  pressed: boolean;
+  near: boolean;
+  label: string;
+  onUse: () => void;
+}) {
+  const dome = useRef<Mesh>(null);
+  const ring = useRef<Mesh>(null);
+  useFrame(({ clock }, dt) => {
+    if (dome.current) {
+      const target = pressed ? 1.0 : 1.14;
+      dome.current.position.y += (target - dome.current.position.y) * Math.min(1, dt * 14);
+    }
+    if (ring.current) {
+      const pulse = near ? 1 + Math.sin(clock.elapsedTime * 6) * 0.08 : 1;
+      ring.current.scale.set(pulse, pulse, 1);
+    }
+  });
+  const color = pressed ? "#2fd27a" : "#ff4d4d";
+  return (
+    <group
+      onClick={(e) => {
+        e.stopPropagation();
+        onUse();
+      }}
+    >
+      <mesh position={[0, 0.9, 0]} castShadow>
+        <cylinderGeometry args={[0.62, 0.7, 0.18, 24]} />
+        <meshStandardMaterial color="#d9d4cc" />
+      </mesh>
+      <mesh ref={dome} position={[0, 1.14, 0]} scale={[1, 0.65, 1]} castShadow>
+        <sphereGeometry args={[0.46, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={near ? 0.7 : 0.3} />
+      </mesh>
+      <mesh ref={ring} position={[0, 1, 0]} rotation={[-Math.PI / 2, 0, 0]} visible={near}>
+        <ringGeometry args={[0.74, 0.86, 32]} />
+        <meshBasicMaterial color="#ffe08a" />
+      </mesh>
+      <Html center position={[0, 2, 0]} style={{ pointerEvents: "none" }} zIndexRange={[5, 0]}>
+        <span className="whitespace-nowrap rounded-full bg-black/70 px-2 py-0.5 text-xs font-bold text-white">
+          {label}
+        </span>
+      </Html>
+    </group>
+  );
+}
+
 /** One furniture piece, drawn inside its collision rectangle. */
-function Piece({ item }: { item: Furniture }) {
+function Piece({ item, stations }: { item: Furniture; stations: RoomProps }) {
   const w = item.halfW * 2;
   const d = item.halfH * 2;
   switch (item.kind) {
@@ -127,10 +217,16 @@ function Piece({ item }: { item: Furniture }) {
         <group>
           <Box size={[w, 0.15, d]} position={[0, 0.75, 0]} color="#8a5a35" />
           <Box size={[w * 0.8, 0.7, d * 0.7]} position={[0, 0.35, 0]} color="#6e4628" />
-          {[-0.9, 0, 0.9].map((x, i) => (
-            <mesh key={x} position={[x, 0.95, i === 1 ? 0.2 : -0.2]} castShadow>
+          <ReadyButton
+            pressed={stations.ready}
+            near={stations.zone === "ready"}
+            label={stations.readyLabel}
+            onUse={stations.onUse}
+          />
+          {[-1.15, 1.15].map((x, i) => (
+            <mesh key={x} position={[x, 0.95, -0.35]} castShadow>
               <cylinderGeometry args={[0.28, 0.2, 0.25, 12]} />
-              <meshStandardMaterial color={["#f2c230", "#ef4b4b", "#4fc3f7"][i]} />
+              <meshStandardMaterial color={["#f2c230", "#4fc3f7"][i]} />
             </mesh>
           ))}
         </group>
@@ -161,14 +257,7 @@ function Piece({ item }: { item: Furniture }) {
         </group>
       );
     case "wardrobe":
-      return (
-        <group>
-          <Box size={[w, 2, d]} position={[0, 1, 0]} color="#7b5236" />
-          <Box size={[0.06, 1.8, 0.02]} position={[0, 1, d / 2 + 0.01]} color="#4a2f1d" />
-          <Box size={[0.1, 0.3, 0.06]} position={[-0.2, 1, d / 2 + 0.03]} color="#f2c230" />
-          <Box size={[0.1, 0.3, 0.06]} position={[0.2, 1, d / 2 + 0.03]} color="#f2c230" />
-        </group>
-      );
+      return <Wardrobe w={w} d={d} open={stations.zone === "wardrobe"} onUse={stations.onUse} />;
     case "tv":
       return (
         <group>
@@ -258,8 +347,16 @@ function WallDecor() {
   );
 }
 
+export interface RoomProps {
+  zone: Zone;
+  ready: boolean;
+  /** Text floating above the ready button. */
+  readyLabel: string;
+  onUse: () => void;
+}
+
 /** The cozy lounge: wooden floor, walls, rug, stations and furniture. */
-export default function Room() {
+export default function Room(stations: RoomProps) {
   const planks = Math.ceil((ROOM_HALF_WIDTH * 2) / PLANK_WIDTH);
   const plankWidth = (ROOM_HALF_WIDTH * 2) / planks;
   return (
@@ -304,11 +401,10 @@ export default function Room() {
       <Flat rect={{ x: 0, y: 0.4, halfW: 3.1, halfH: 2.1 }} color="#a44a53" y={0.018} />
       <Flat rect={{ x: 0, y: -5.2, halfW: 1.8, halfH: 0.8 }} color="#5d3a4f" y={0.012} />
       <Station rect={WARDROBE_ZONE} color="#7c4dff" label="Wardrobe" />
-      <Station rect={READY_ZONE} color="#1fa971" label="Ready" />
 
       {FURNITURE.map((item) => (
         <group key={`${item.kind}-${item.x}-${item.y}`} position={[item.x, 0, item.y]}>
-          <Piece item={item} />
+          <Piece item={item} stations={stations} />
         </group>
       ))}
     </group>
