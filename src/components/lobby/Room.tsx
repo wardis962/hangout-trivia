@@ -153,11 +153,13 @@ function ReadyButton({
         <ringGeometry args={[0.74, 0.86, 32]} />
         <meshBasicMaterial color="#ffe08a" />
       </mesh>
-      <Html center position={[0, 2, 0]} style={{ pointerEvents: "none" }} zIndexRange={[5, 0]}>
-        <span className="whitespace-nowrap rounded-full bg-black/70 px-2 py-0.5 text-xs font-bold text-white">
-          {label}
-        </span>
-      </Html>
+      {label && (
+        <Html center position={[0, 2, 0]} style={{ pointerEvents: "none" }} zIndexRange={[5, 0]}>
+          <span className="whitespace-nowrap rounded-full bg-black/70 px-2 py-0.5 text-xs font-bold text-white">
+            {label}
+          </span>
+        </Html>
+      )}
     </group>
   );
 }
@@ -348,6 +350,8 @@ function WallDecor() {
 }
 
 export interface RoomProps {
+  /** A game is on: hide lobby labels so they do not clutter the stage. */
+  playing: boolean;
   zone: Zone;
   ready: boolean;
   /** Text floating above the ready button. */
@@ -400,7 +404,7 @@ export default function Room(stations: RoomProps) {
       <Flat rect={{ x: 0, y: 0.4, halfW: 3.4, halfH: 2.4 }} color="#e0c097" y={0.014} />
       <Flat rect={{ x: 0, y: 0.4, halfW: 3.1, halfH: 2.1 }} color="#a44a53" y={0.018} />
       <Flat rect={{ x: 0, y: -5.2, halfW: 1.8, halfH: 0.8 }} color="#5d3a4f" y={0.012} />
-      <Station rect={WARDROBE_ZONE} color="#7c4dff" label="Wardrobe" />
+      <Station rect={WARDROBE_ZONE} color="#7c4dff" label={stations.playing ? "" : "Wardrobe"} />
 
       {FURNITURE.map((item) => (
         <group key={`${item.kind}-${item.x}-${item.y}`} position={[item.x, 0, item.y]}>

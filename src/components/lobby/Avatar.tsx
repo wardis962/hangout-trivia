@@ -111,13 +111,31 @@ function Hat({ id }: { id: string }) {
   }
 }
 
+export type Pose = "idle" | "thinking" | "cheer" | "slump";
+
+/** How a character takes part in a running game. */
+export interface Performance {
+  /** Where to stand, overriding the player's own position. */
+  spot: { x: number; y: number };
+  pose: Pose;
+  bubble: string | null;
+  tone: "neutral" | "good" | "bad";
+}
+
+const BUBBLE_TONES = {
+  neutral: "bg-white text-neutral-900",
+  good: "bg-emerald-500 text-white",
+  bad: "bg-red-500 text-white",
+};
+
 interface AvatarProps {
   player: PlayerPublic;
   isMe: boolean;
   controller: LobbyController;
+  performance?: Performance;
 }
 
-export default function Avatar({ player, isMe, controller }: AvatarProps) {
+export default function Avatar({ player, isMe, controller, performance }: AvatarProps) {
   const groupRef = useRef<Group>(null);
   const bodyRef = useRef<Group>(null);
   const placedRef = useRef(false);
@@ -140,7 +158,8 @@ export default function Avatar({ player, isMe, controller }: AvatarProps) {
     const group = groupRef.current;
     const body = bodyRef.current;
     if (!group || !body) return;
-    const target = isMe ? controller.myPosRef.current : controller.targetsRef.current.get(player.playerId);
+    const target =
+      performance?.spot ?? (isMe ? controller.myPosRef.current : controller.targetsRef.current.get(player.playerId));
     if (!target) return;
     const prevX = group.position.x;
     const prevZ = group.position.z;
@@ -150,7 +169,8 @@ export default function Avatar({ player, isMe, controller }: AvatarProps) {
       return;
     }
     // Others are smoothed toward the latest ~12 Hz server position; my own avatar is exact.
-    const k = isMe ? 1 : 1 - Math.exp(-12 * dt);
+    // Walking to the stage is smoothed for everyone, so it reads as a walk.
+    const k = performance ? 1 - Math.exp(-5 * dt) : isMe ? 1 : 1 - Math.exp(-12 * dt);
     group.position.x += (target.x - prevX) * k;
     group.position.z += (target.y - prevZ) * k;
 
@@ -183,6 +203,16 @@ export default function Avatar({ player, isMe, controller }: AvatarProps) {
     if (rightArm.current) rightArm.current.rotation.x = -swing;
     if (leftLeg.current) leftLeg.current.rotation.x = -swing;
     if (rightLeg.current) rightLeg.current.rotation.x = swing;
+
+    // Reactions during a game.
+    const pose = moving ? "idle" : (performance?.pose ?? "idle");
+    if (performance && !moving) body.rotation.y *= 1 - Math.min(1, dt * 8); // face the camera
+    body.rotation.x = pose === "slump" ? 0.35 : 0;
+    body.rotation.z = pose === "thinking" ? Math.sin(clock.elapsedTime * 2.5) * 0.08 : 0;
+    const raise = pose === "cheer" ? 2.5 : 0;
+    if (leftArm.current) leftArm.current.rotation.z = -raise;
+    if (rightArm.current) rightArm.current.rotation.z = raise;
+    if (pose === "cheer") body.position.y = Math.abs(Math.sin(clock.elapsedTime * 7)) * 0.45;
   });
 
   return (
@@ -226,13 +256,22 @@ export default function Avatar({ player, isMe, controller }: AvatarProps) {
           <Hat id={player.equipped.hat} />
         </group>
       </group>
+      {performance?.bubble && (
+        <Html center position={[0, 3.15, 0]} style={{ pointerEvents: "none" }} zIndexRange={[5, 0]}>
+          <span
+            className={`block max-w-24 truncate whitespace-nowrap rounded-xl px-2 py-1 text-sm font-bold shadow ${BUBBLE_TONES[performance.tone]}`}
+          >
+            {performance.bubble}
+          </span>
+        </Html>
+      )}
       <Html center position={[0, 2.6, 0]} style={{ pointerEvents: "none" }} zIndexRange={[5, 0]}>
         <span
           className={`whitespace-nowrap rounded bg-black/60 px-1.5 py-0.5 text-xs text-white ${
             isMe ? "font-bold" : ""
           }`}
         >
-          {player.ready && <span className="mr-1 text-emerald-400">✓</span>}
+          {!performance && player.ready && <span className="mr-1 text-emerald-400">✓</span>}
           {player.nickname}
         </span>
       </Html>

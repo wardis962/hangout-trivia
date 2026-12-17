@@ -4,6 +4,7 @@ import {
   NICKNAME_MAX_LENGTH,
   ROOM_CODE_LENGTH,
   type Ack,
+  type GameView,
   type PlayerPosition,
   type PlayerPublic,
   type RoomCode,
@@ -38,6 +39,8 @@ interface Room {
   leaderId: string;
   players: Map<string, Player>; // insertion order = join order
   selectedModeId: string | null;
+  /** State of the running (or just finished) game; opaque to the room. */
+  game: { modeId: string; state: unknown } | null;
   /** Pending cleanup when everyone is offline; cancelled on rejoin. */
   emptyTimer: ReturnType<typeof setTimeout> | null;
   /** Someone moved since the last position broadcast. */
@@ -137,6 +140,7 @@ export function createRoom(
     leaderId: playerId,
     players: new Map(),
     selectedModeId: null,
+    game: null,
     emptyTimer: null,
     positionsDirty: false,
   };
@@ -299,6 +303,86 @@ export function collectDirtyPositions(): { code: RoomCode; positions: PlayerPosi
       code: room.code,
       positions: Array.from(room.players.values(), (p) => ({ playerId: p.playerId, x: p.x, y: p.y })),
     });
+  }
+  return out;
+}
+
+type RoomResult = Ack<{ room: Room }>;
+
+function leaderRoom(code: RoomCode | null, playerId: string | null): RoomResult {
+  const room = getRoom(code);
+  if (!room || !playerId || !room.players.has(playerId)) return fail("NOT_IN_ROOM");
+  if (room.leaderId !== playerId) return fail("NOT_LEADER");
+  return { ok: true, data: { room } };
+}
+
+export function startMode(code: RoomCode | null, playerId: string | null, now: number): RoomResult {
+  const result = leaderRoom(code, playerId);
+  if (!result.ok) return result;
+  const { room } = result.data;
+  if (room.phase !== "MODE_SELECT") return fail("BAD_PHASE");
+  const mode = room.selectedModeId ? getMode(room.selectedModeId) : undefined;
+  if (!mode) return fail("UNKNOWN_MODE");
+  const connected = toRoomState(room).players.filter((p) => p.connected);
+  room.game = { modeId: mode.info.id, state: mode.init(connected, {}, now) };
+  room.phase = "MODE_ACTIVE";
+  return result;
+}
+
+export function backToLobby(code: RoomCode | null, playerId: string | null): RoomResult {
+  const result = leaderRoom(code, playerId);
+  if (!result.ok) return result;
+  const { room } = result.data;
+  if (room.phase === "LOBBY") return fail("BAD_PHASE");
+  room.phase = "LOBBY";
+  room.game = null;
+  room.selectedModeId = null;
+  for (const player of room.players.values()) player.ready = false;
+  return result;
+}
+
+/** Forwards a player action to the running mode. Returns true if the state changed. */
+export function playerAction(code: RoomCode, playerId: string, action: unknown, now: number): boolean {
+  const room = rooms.get(code);
+  if (!room?.game || room.phase !== "MODE_ACTIVE") return false;
+  const mode = getMode(room.game.modeId);
+  if (!mode) return false;
+  const next = mode.handleAction(room.game.state, playerId, action, now);
+  if (next === room.game.state) return false;
+  room.game.state = next;
+  return true;
+}
+
+/** Advances every running game. Returns the rooms whose state (or phase) changed. */
+export function tickGames(now: number): { code: RoomCode; phaseChanged: boolean }[] {
+  const changed: { code: RoomCode; phaseChanged: boolean }[] = [];
+  for (const room of rooms.values()) {
+    if (!room.game || room.phase !== "MODE_ACTIVE") continue;
+    const mode = getMode(room.game.modeId);
+    if (!mode) continue;
+    const connected = new Set(
+      Array.from(room.players.values()).filter((p) => p.connected).map((p) => p.playerId),
+    );
+    if (connected.size === 0) continue; // pause while everyone is away
+    const next = mode.tick(room.game.state, now, connected);
+    if (next === room.game.state) continue;
+    room.game.state = next;
+    const phaseChanged = mode.isComplete(next);
+    if (phaseChanged) room.phase = "PODIUM";
+    changed.push({ code: room.code, phaseChanged });
+  }
+  return changed;
+}
+
+/** One private view per connected player. */
+export function gameViews(code: RoomCode, now: number): { socketId: string; view: GameView }[] {
+  const room = rooms.get(code);
+  if (!room?.game) return [];
+  const mode = getMode(room.game.modeId);
+  if (!mode) return [];
+  const out: { socketId: string; view: GameView }[] = [];
+  for (const p of room.players.values()) {
+    if (p.socketId) out.push({ socketId: p.socketId, view: mode.getView(room.game.state, p.playerId, now) });
   }
   return out;
 }

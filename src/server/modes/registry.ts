@@ -1,4 +1,5 @@
 import type { GameModeInfo } from "../../shared/types";
+import { noDuplicates } from "./noDuplicates";
 import type { GameModeHandler } from "./types";
 
 const modes = new Map<string, GameModeHandler>();
@@ -18,17 +19,4 @@ export function listModeInfo(): GameModeInfo[] {
   return Array.from(modes.values(), (m) => m.info);
 }
 
-// Placeholder so MODE_SELECT has something to show. Real modes arrive in Milestone 3.
-registerMode({
-  info: {
-    id: "stub",
-    name: "Coming soon",
-    description: "Placeholder mode. Real game modes arrive in Milestone 3.",
-    supportsTeams: false,
-  },
-  init: () => null,
-  handleAction: (state) => state,
-  tick: (state) => state,
-  isComplete: () => true,
-  getResults: () => [],
-});
+registerMode(noDuplicates);

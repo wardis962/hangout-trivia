@@ -9,15 +9,20 @@ import type {
 } from "../shared/types";
 import { SYNC_INTERVAL_MS } from "../shared/lobby";
 import {
+  backToLobby,
   collectDirtyPositions,
   createRoom,
   disconnectPlayer,
   equipPlayer,
+  gameViews,
   getRoom,
   joinRoom,
   leaveRoom,
   movePlayer,
   openModeSelect,
+  playerAction,
+  startMode,
+  tickGames,
   selectMode,
   setReady,
   toRoomState,
@@ -39,6 +44,20 @@ function safeAck<T>(ack: unknown): AckFn<T> {
 }
 
 export function registerSocketHandlers(io: TypedServer): void {
+  const sendViews = (code: RoomCode): void => {
+    for (const { socketId, view } of gameViews(code, Date.now())) {
+      io.to(socketId).emit("mode:state", view);
+    }
+  };
+
+  // Game clock: advances timers and pushes new views when something changed.
+  setInterval(() => {
+    for (const { code, phaseChanged } of tickGames(Date.now())) {
+      if (phaseChanged) broadcast(code);
+      sendViews(code);
+    }
+  }, 200).unref();
+
   // One shared timer broadcasts positions for every room that moved (~12 Hz).
   setInterval(() => {
     for (const { code, positions } of collectDirtyPositions()) {
@@ -72,6 +91,7 @@ export function registerSocketHandlers(io: TypedServer): void {
       socket.data.playerId = playerId;
       void socket.join(code);
       broadcast(code);
+      sendViews(code); // a rejoin in the middle of a game needs the current question
     };
 
     socket.on("room:create", (payload, ack) => {
@@ -128,6 +148,35 @@ export function registerSocketHandlers(io: TypedServer): void {
       reply({ ok: true, data: null });
     });
 
+    socket.on("leader:startMode", (ack) => {
+      const reply = safeAck<null>(ack);
+      const result = startMode(socket.data.roomCode, socket.data.playerId, Date.now());
+      if (!result.ok) return reply(result);
+      broadcast(result.data.room.code);
+      sendViews(result.data.room.code);
+      reply({ ok: true, data: null });
+    });
+
+    socket.on("leader:backToLobby", (ack) => {
+      const reply = safeAck<null>(ack);
+      const result = backToLobby(socket.data.roomCode, socket.data.playerId);
+      if (!result.ok) return reply(result);
+      broadcast(result.data.room.code);
+      reply({ ok: true, data: null });
+    });
+
+    socket.on("mode:answer", (payload, ack) => {
+      const reply = safeAck<null>(ack);
+      const { roomCode, playerId } = socket.data;
+      if (!roomCode || !playerId) return reply({ ok: false, error: "NOT_IN_ROOM" });
+      if (!playerAction(roomCode, playerId, payload?.text, Date.now())) {
+        return reply({ ok: false, error: "BAD_PHASE" });
+      }
+      sendViews(roomCode);
+      reply({ ok: true, data: null });
+    });
+
+    // Note: the game clock ends a round early once every connected player has answered.
     socket.on("disconnect", () => {
       const { roomCode, playerId } = socket.data;
       if (!roomCode || !playerId) return;

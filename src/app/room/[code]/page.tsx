@@ -11,13 +11,54 @@ import {
   subscribeProfile,
 } from "@/lib/profile";
 import type { Equipped } from "@/shared/cosmetics";
-import type { RoomError, RoomState } from "@/shared/types";
+import type { GameView, PlayerPublic, RoomError, RoomState } from "@/shared/types";
+import type { Performance } from "@/components/lobby/Avatar";
 import Joystick from "@/components/lobby/Joystick";
 import WardrobeDrawer from "@/components/lobby/WardrobeDrawer";
+import { stageSpot } from "@/components/lobby/stage";
 import { useLobbyController, type Zone } from "@/components/lobby/useLobbyController";
+import NoDuplicates from "@/components/modes/NoDuplicates";
 
 // Three.js is browser-only; load it after hydration.
 const LobbyScene = dynamic(() => import("@/components/lobby/LobbyScene"), { ssr: false });
+
+/** Turns the game view into what each character does on stage. */
+function performancesFor(players: PlayerPublic[], view: GameView | null): Map<string, Performance> {
+  const out = new Map<string, Performance>();
+  if (!view) return out;
+  const best = view.scores[0]?.score ?? 0;
+  players.forEach((p, i) => {
+    const base = { spot: stageSpot(i, players.length), pose: "idle", bubble: null, tone: "neutral" } as const;
+    if (view.stage === "answering") {
+      const locked = view.submittedIds.includes(p.playerId);
+      out.set(p.playerId, {
+        ...base,
+        pose: locked ? "idle" : "thinking",
+        bubble: locked ? "✓" : "💭",
+        tone: locked ? "good" : "neutral",
+      });
+    } else if (view.stage === "reveal") {
+      const r = view.reveal.find((x) => x.playerId === p.playerId);
+      const unique = r?.outcome === "unique";
+      out.set(p.playerId, {
+        ...base,
+        pose: unique ? "cheer" : "slump",
+        bubble: r?.answer || "...",
+        tone: unique ? "good" : "bad",
+      });
+    } else {
+      const score = view.scores.find((s) => s.playerId === p.playerId)?.score ?? 0;
+      const winner = best > 0 && score === best;
+      out.set(p.playerId, {
+        ...base,
+        pose: winner ? "cheer" : "idle",
+        bubble: winner ? `🏆 ${score}` : `${score}`,
+        tone: winner ? "good" : "neutral",
+      });
+    }
+  });
+  return out;
+}
 
 export default function RoomPage() {
   const router = useRouter();
@@ -25,6 +66,7 @@ export default function RoomPage() {
   const code = params.code.toUpperCase();
 
   const [room, setRoom] = useState<RoomState | null>(null);
+  const [game, setGame] = useState<GameView | null>(null);
   const profile = useSyncExternalStore(subscribeProfile, getProfileSnapshot, getServerProfileSnapshot);
   const playerId = profile?.playerId ?? null;
   const nickname = profile?.nickname ?? null;
@@ -49,11 +91,17 @@ export default function RoomPage() {
         else socket.emit("player:equip", loadProfile().equippedCosmetics);
       });
     };
-    const onState = (state: RoomState): void => setRoom(state);
+    const onState = (state: RoomState): void => {
+      setRoom(state);
+      // Forget the finished game, so the next one never flashes old results.
+      if (state.phase === "LOBBY" || state.phase === "MODE_SELECT") setGame(null);
+    };
+    const onGame = (view: GameView): void => setGame(view);
     const onDisconnect = (): void => setError("OFFLINE");
 
     socket.on("connect", join);
     socket.on("room:state", onState);
+    socket.on("mode:state", onGame);
     socket.on("disconnect", onDisconnect);
     if (socket.connected) join();
     else socket.connect();
@@ -61,21 +109,22 @@ export default function RoomPage() {
     return () => {
       socket.off("connect", join);
       socket.off("room:state", onState);
+      socket.off("mode:state", onGame);
       socket.off("disconnect", onDisconnect);
     };
   }, [code, router, playerId, nickname]);
 
   const me = room?.players.find((p) => p.playerId === playerId);
   const isLeader = !!me?.isLeader;
+  const myReady = !!me?.ready;
+  const inLobby = room?.phase === "LOBBY";
+  const view = room?.phase === "MODE_ACTIVE" || room?.phase === "PODIUM" ? game : null;
 
   const onZoneChange = useCallback((next: Zone) => {
     setZone(next);
     if (next !== "wardrobe") setWardrobeOpen(false);
   }, []);
-  const controller = useLobbyController(room, playerId, room?.phase === "LOBBY", onZoneChange);
-
-  const myReady = !!me?.ready;
-  const inLobby = room?.phase === "LOBBY";
+  const controller = useLobbyController(room, playerId, inLobby, onZoneChange);
 
   const openModeSelect = useCallback((): void => {
     setNotice(null);
@@ -95,11 +144,6 @@ export default function RoomPage() {
     }
   }, [zone, myReady, isLeader, openModeSelect]);
 
-  const guests = room?.players.filter((p) => !p.isLeader) ?? [];
-  const readyCount = guests.filter((p) => p.ready).length;
-  const actionLabel =
-    zone === "wardrobe" ? "👕 Change outfit" : isLeader ? "▶ Start game" : myReady ? "✖ Unready" : "✔ Ready up";
-
   // Keyboard shortcut for the Use button.
   useEffect(() => {
     if (!inLobby) return;
@@ -110,6 +154,23 @@ export default function RoomPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [inLobby, interact]);
 
+  function startGame(modeId: string): void {
+    const socket = getSocket();
+    socket.emit("leader:selectMode", { modeId }, (picked) => {
+      if (!picked.ok) return setNotice(picked.error);
+      socket.emit("leader:startMode", (started) => {
+        if (!started.ok) setNotice(started.error);
+      });
+    });
+  }
+
+  function backToLobby(): void {
+    setNotice(null);
+    getSocket().emit("leader:backToLobby", (result) => {
+      if (!result.ok) setNotice(result.error);
+    });
+  }
+
   function equip(equipped: Equipped): void {
     getSocket().emit("player:equip", equipped);
   }
@@ -118,7 +179,6 @@ export default function RoomPage() {
     getSocket().emit("room:leave");
     router.push("/");
   }
-
 
   if (error === "ROOM_NOT_FOUND" || error === "ROOM_FULL" || error === "BAD_PHASE") {
     return (
@@ -139,46 +199,87 @@ export default function RoomPage() {
     );
   }
 
+  const guests = room.players.filter((p) => !p.isLeader);
+  const readyCount = guests.filter((p) => p.ready).length;
+  const actionLabel =
+    zone === "wardrobe" ? "👕 Change outfit" : isLeader ? "▶ Start game" : myReady ? "✖ Unready" : "✔ Ready up";
+  const sceneHeight = inLobby ? "h-[62vh] min-h-[360px]" : "h-[46vh] min-h-[280px]";
+
   return (
-    <main className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-4 p-4">
+    <main className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-3 p-4">
       <header className="flex items-center justify-between gap-3 rounded-xl border border-neutral-600 px-3 py-2">
         <div>
           <p className="text-xs opacity-70">Room code</p>
           <h1 className="text-2xl font-bold tracking-widest">{room.code}</h1>
         </div>
-        <p className="text-center text-sm">
-          {room.phase === "LOBBY"
-            ? `${room.players.filter((p) => p.ready && !p.isLeader).length}/${room.players.length - 1} ready`
-            : "Choosing a game mode"}
-        </p>
-        {room.phase === "LOBBY" && isLeader ? (
+        {inLobby && (
+          <p className="text-center text-sm">
+            {readyCount}/{guests.length} ready
+          </p>
+        )}
+        {inLobby && isLeader ? (
           <button className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white" onClick={openModeSelect}>
             Start
           </button>
+        ) : !inLobby && isLeader && room.phase !== "PODIUM" ? (
+          <button className="rounded-lg border border-neutral-500 px-3 py-2 text-sm" onClick={backToLobby}>
+            {room.phase === "MODE_SELECT" ? "Back" : "End game"}
+          </button>
         ) : (
-          <span className="text-xs opacity-70">{isLeader ? "Leader" : "Waiting"}</span>
+          <span className="text-xs opacity-70">{isLeader ? "Leader" : ""}</span>
         )}
       </header>
       {notice && <p className="text-center text-sm text-amber-500">{notice}</p>}
-
       {error === "OFFLINE" && <p className="text-center text-sm text-amber-500">Reconnecting...</p>}
 
-      {room.phase === "LOBBY" && playerId && profile && (
-        <div className="relative h-[62vh] min-h-[360px] overflow-hidden rounded-xl bg-neutral-800">
+      {room.phase === "MODE_SELECT" && (
+        <section className="flex flex-col gap-2">
+          <p className="text-center text-sm opacity-70">
+            {isLeader ? "Tap a game to start" : "The leader is picking a game..."}
+          </p>
+          {room.availableModes.map((mode) => (
+            <button
+              key={mode.id}
+              disabled={!isLeader}
+              onClick={() => startGame(mode.id)}
+              className="rounded-lg border border-indigo-500 bg-indigo-500/15 px-3 py-3 text-left disabled:opacity-70"
+            >
+              <span className="block font-semibold">{mode.name}</span>
+              <span className="block text-sm opacity-70">{mode.description}</span>
+            </button>
+          ))}
+        </section>
+      )}
+
+      {view && playerId && (
+        <NoDuplicates
+          view={view}
+          players={room.players}
+          playerId={playerId}
+          isLeader={isLeader}
+          onSubmit={(text) => getSocket().emit("mode:answer", { text }, () => undefined)}
+          onBackToLobby={backToLobby}
+        />
+      )}
+
+      {playerId && profile && (
+        <div className={`relative overflow-hidden rounded-xl bg-neutral-800 ${sceneHeight}`}>
           <LobbyScene
             players={room.players}
             playerId={playerId}
             controller={controller}
+            performances={performancesFor(room.players, view)}
             stations={{
-              zone,
+              playing: view !== null,
+              zone: inLobby ? zone : null,
               // For the leader the button turns green once everyone else is ready.
               ready: isLeader ? readyCount === guests.length : myReady,
-              readyLabel: `${readyCount}/${guests.length} ready`,
-              onUse: interact,
+              readyLabel: inLobby ? `${readyCount}/${guests.length} ready` : "",
+              onUse: inLobby ? interact : () => undefined,
             }}
           />
-          <Joystick onChange={controller.setJoystick} />
-          {zone && !wardrobeOpen && (
+          {inLobby && <Joystick onChange={controller.setJoystick} />}
+          {inLobby && zone && !wardrobeOpen && (
             <button
               className="absolute bottom-8 right-4 z-10 animate-pulse rounded-full border-4 border-white/70 bg-amber-400 px-6 py-5 text-lg font-bold text-neutral-900 shadow-xl active:scale-95"
               onClick={interact}
@@ -186,46 +287,28 @@ export default function RoomPage() {
               {actionLabel}
             </button>
           )}
-          {wardrobeOpen && (
+          {inLobby && wardrobeOpen && (
             <WardrobeDrawer profile={profile} onEquip={equip} onClose={() => setWardrobeOpen(false)} />
           )}
         </div>
       )}
 
-      <ul className="flex flex-col gap-2">
-        {room.players.map((p) => (
-          <li
-            key={p.playerId}
-            className="flex items-center justify-between rounded-lg border border-neutral-500 px-3 py-2"
-          >
-            <span className={p.connected ? "" : "opacity-50"}>
-              {p.nickname}
-              {p.playerId === playerId ? " (you)" : ""}
-              {p.isLeader ? " 👑" : ""}
-            </span>
-            <span className="text-sm">{!p.connected ? "offline" : p.ready ? "ready" : "not ready"}</span>
-          </li>
-        ))}
-      </ul>
-
-
-      {room.phase === "MODE_SELECT" && (
-        <section className="flex flex-col gap-2">
-          {room.availableModes.map((mode) => (
-            <button
-              key={mode.id}
-              disabled={!isLeader}
-              onClick={() => getSocket().emit("leader:selectMode", { modeId: mode.id }, () => undefined)}
-              className={`rounded-lg border px-3 py-3 text-left disabled:opacity-70 ${
-                room.selectedModeId === mode.id ? "border-indigo-500 bg-indigo-500/20" : "border-neutral-500"
-              }`}
+      {inLobby && (
+        <ul className="flex flex-col gap-2">
+          {room.players.map((p) => (
+            <li
+              key={p.playerId}
+              className="flex items-center justify-between rounded-lg border border-neutral-500 px-3 py-2"
             >
-              <span className="block font-semibold">{mode.name}</span>
-              <span className="block text-sm opacity-70">{mode.description}</span>
-            </button>
+              <span className={p.connected ? "" : "opacity-50"}>
+                {p.nickname}
+                {p.playerId === playerId ? " (you)" : ""}
+                {p.isLeader ? " 👑" : ""}
+              </span>
+              <span className="text-sm">{!p.connected ? "offline" : p.ready ? "ready" : "not ready"}</span>
+            </li>
           ))}
-          {!isLeader && <p className="text-center text-sm opacity-70">The leader is picking a mode...</p>}
-        </section>
+        </ul>
       )}
 
       <button className="mt-auto text-sm underline opacity-70" onClick={leave}>

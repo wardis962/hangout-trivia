@@ -78,7 +78,7 @@ async function main(): Promise<void> {
   check("non-leader gets NOT_LEADER", !notLeader.ok && notLeader.error === "NOT_LEADER", notLeader);
   const notReady = await call((cb) => a.emit("leader:openModeSelect", cb));
   check("not-ready gets PLAYERS_NOT_READY", !notReady.ok && notReady.error === "PLAYERS_NOT_READY", notReady);
-  const earlyPick = await call((cb) => a.emit("leader:selectMode", { modeId: "stub" }, cb));
+  const earlyPick = await call((cb) => a.emit("leader:selectMode", { modeId: "no-duplicates" }, cb));
   check("selectMode in LOBBY gets BAD_PHASE", !earlyPick.ok && earlyPick.error === "BAD_PHASE", earlyPick);
 
   console.log("ready -> MODE_SELECT");
@@ -92,7 +92,7 @@ async function main(): Promise<void> {
   check("guest sees MODE_SELECT with modes", ms.phase === "MODE_SELECT" && ms.availableModes.length > 0);
   const unknown = await call((cb) => a.emit("leader:selectMode", { modeId: "nope" }, cb));
   check("unknown mode rejected", !unknown.ok && unknown.error === "UNKNOWN_MODE", unknown);
-  const picked = await call((cb) => a.emit("leader:selectMode", { modeId: "stub" }, cb));
+  const picked = await call((cb) => a.emit("leader:selectMode", { modeId: "no-duplicates" }, cb));
   check("leader selects mode", picked.ok, picked);
 
   console.log("reconnect keeps one player");

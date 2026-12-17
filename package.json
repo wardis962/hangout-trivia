@@ -9,6 +9,7 @@
     "build": "next build && tsc -p tsconfig.server.json --noEmit",
     "start": "concurrently -n web,srv \"next start\" \"tsx src/server/index.ts\"",
     "smoke": "tsx scripts/smoke.ts",
+    "smoke:game": "tsx scripts/smoke-game.ts",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "lint": "eslint ."
   },

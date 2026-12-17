@@ -1,0 +1,12 @@
+// Line-up used while a game is on. Kept free of three.js imports.
+export const PER_ROW = 4;
+export const SPOT_GAP = 2.2;
+export const ROW_GAP = 2;
+export const STAGE_Y = 2.6;
+
+/** Where the nth of `count` players stands while a game is on. */
+export function stageSpot(index: number, count: number): { x: number; y: number } {
+  const row = Math.floor(index / PER_ROW);
+  const inRow = Math.min(PER_ROW, count - row * PER_ROW);
+  return { x: ((index % PER_ROW) - (inRow - 1) / 2) * SPOT_GAP, y: STAGE_Y + row * ROW_GAP };
+}

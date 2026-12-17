@@ -45,6 +45,35 @@ export interface RoomState {
   selectedModeId: string | null;
 }
 
+export type AnswerOutcome = "unique" | "duplicate" | "invalid" | "blank";
+
+export interface RevealedAnswer {
+  playerId: string;
+  answer: string;
+  outcome: AnswerOutcome;
+  points: number;
+}
+
+/** What one player is allowed to see. Built per player on the server. */
+export interface NoDuplicatesView {
+  modeId: "no-duplicates";
+  stage: "answering" | "reveal" | "results";
+  round: number;
+  totalRounds: number;
+  prompt: string;
+  /** Time left in the current stage when this view was sent. */
+  msLeft: number;
+  submittedIds: string[];
+  myAnswer: string | null;
+  /** Empty until the reveal. */
+  reveal: RevealedAnswer[];
+  scores: { playerId: string; score: number }[];
+}
+
+export type GameView = NoDuplicatesView;
+
+export const ANSWER_MAX_LENGTH = 40;
+
 export type RoomError =
   | "ROOM_NOT_FOUND"
   | "ROOM_FULL"
@@ -91,11 +120,17 @@ export interface ClientToServerEvents {
     payload: { modeId: string },
     ack: (result: Ack<null>) => void,
   ) => void;
+  /** MODE_SELECT -> MODE_ACTIVE with the selected mode. */
+  "leader:startMode": (ack: (result: Ack<null>) => void) => void;
+  /** Ends or leaves a game and returns everyone to the lobby. */
+  "leader:backToLobby": (ack: (result: Ack<null>) => void) => void;
+  "mode:answer": (payload: { text: string }, ack: (result: Ack<null>) => void) => void;
 }
 
 export interface ServerToClientEvents {
   /** Full snapshot, sent to everyone in the room on every change. */
   "room:state": (state: RoomState) => void;
+  "mode:state": (view: GameView) => void;
   /** Lightweight position updates at ~12 Hz while someone is moving. */
   "lobby:positions": (positions: PlayerPosition[]) => void;
 }
