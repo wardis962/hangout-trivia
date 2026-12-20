@@ -54,10 +54,23 @@ export interface RevealedAnswer {
   points: number;
 }
 
+export interface JudgeEntry {
+  playerId: string;
+  answer: string;
+  rejected: boolean;
+  /** True when the question has an answer list and this answer is not on it. */
+  unlisted: boolean;
+  /** How many other accepted answers this one matches. */
+  sameCount: number;
+}
+
+/** Leader only. "toggle" rejects or restores one answer, "done" ends judging early. */
+export type JudgeAction = { kind: "toggle"; playerId: string } | { kind: "done" };
+
 /** What one player is allowed to see. Built per player on the server. */
 export interface NoDuplicatesView {
   modeId: "no-duplicates";
-  stage: "answering" | "reveal" | "results";
+  stage: "answering" | "judging" | "reveal" | "results";
   round: number;
   totalRounds: number;
   prompt: string;
@@ -65,6 +78,8 @@ export interface NoDuplicatesView {
   msLeft: number;
   submittedIds: string[];
   myAnswer: string | null;
+  /** Only filled while judging: every answer, so the leader can reject the ones that do not fit. */
+  judge: JudgeEntry[];
   /** Empty until the reveal. */
   reveal: RevealedAnswer[];
   scores: { playerId: string; score: number }[];
@@ -125,6 +140,7 @@ export interface ClientToServerEvents {
   /** Ends or leaves a game and returns everyone to the lobby. */
   "leader:backToLobby": (ack: (result: Ack<null>) => void) => void;
   "mode:answer": (payload: { text: string }, ack: (result: Ack<null>) => void) => void;
+  "mode:judge": (payload: JudgeAction, ack: (result: Ack<null>) => void) => void;
 }
 
 export interface ServerToClientEvents {

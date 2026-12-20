@@ -1,7 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { ANSWER_MAX_LENGTH, type NoDuplicatesView, type PlayerPublic } from "@/shared/types";
+import {
+  ANSWER_MAX_LENGTH,
+  type JudgeAction,
+  type NoDuplicatesView,
+  type PlayerPublic,
+} from "@/shared/types";
 
 /** Shrinking bar. Keyed by round and stage, so the duration is captured once per countdown. */
 function TimerBar({ msLeft }: { msLeft: number }) {
@@ -52,6 +57,7 @@ interface NoDuplicatesProps {
   playerId: string;
   isLeader: boolean;
   onSubmit: (text: string) => void;
+  onJudge: (action: JudgeAction) => void;
   onBackToLobby: () => void;
 }
 
@@ -61,6 +67,7 @@ export default function NoDuplicates({
   playerId,
   isLeader,
   onSubmit,
+  onJudge,
   onBackToLobby,
 }: NoDuplicatesProps) {
   const name = (id: string): string => players.find((p) => p.playerId === id)?.nickname ?? "Left";
@@ -68,7 +75,7 @@ export default function NoDuplicates({
   const verdict = {
     unique: "Nobody else said it! +100",
     duplicate: "Someone said the same. 0",
-    invalid: "Not on the list. 0",
+    invalid: "The leader rejected it. 0",
     blank: "No answer. 0",
   };
 
@@ -107,6 +114,55 @@ export default function NoDuplicates({
       <TimerBar key={`${view.round}-${view.stage}`} msLeft={view.msLeft} />
       {view.stage === "answering" ? (
         <AnswerForm key={view.round} locked={view.myAnswer} onSubmit={onSubmit} />
+      ) : view.stage === "judging" ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-center text-sm opacity-80">
+            {isLeader
+              ? "Tap an answer to reject it or include it."
+              : "The leader is checking the answers..."}
+          </p>
+          <ul className="flex flex-col gap-1">
+            {view.judge.map((entry) => {
+              const canJudge = isLeader && entry.playerId !== playerId;
+              return (
+                <li key={entry.playerId}>
+                  <button
+                    type="button"
+                    disabled={!canJudge}
+                    onClick={() => onJudge({ kind: "toggle", playerId: entry.playerId })}
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left ${
+                      entry.rejected ? "bg-red-600/25" : "bg-white/10"
+                    } ${canJudge ? "" : "cursor-default"}`}
+                  >
+                    <span className={entry.rejected ? "line-through opacity-60" : ""}>
+                      <span className="text-xs opacity-70">{name(entry.playerId)}: </span>
+                      <strong>{entry.answer}</strong>
+                    </span>
+                    <span className="shrink-0 text-xs">
+                      {entry.rejected
+                        ? entry.unlisted
+                          ? "not on the list"
+                          : "rejected"
+                        : entry.unlisted
+                          ? "included"
+                          : entry.sameCount > 0
+                            ? `same x${entry.sameCount + 1}`
+                            : ""}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {isLeader && (
+            <button
+              className="rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white"
+              onClick={() => onJudge({ kind: "done" })}
+            >
+              Done
+            </button>
+          )}
+        </div>
       ) : (
         <p className="rounded-lg bg-white/10 px-3 py-3 text-center font-semibold">
           {mine ? verdict[mine.outcome] : ""}

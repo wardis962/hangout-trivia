@@ -176,6 +176,17 @@ export function registerSocketHandlers(io: TypedServer): void {
       reply({ ok: true, data: null });
     });
 
+    socket.on("mode:judge", (payload, ack) => {
+      const reply = safeAck<null>(ack);
+      const { roomCode, playerId } = socket.data;
+      if (!roomCode || !playerId) return reply({ ok: false, error: "NOT_IN_ROOM" });
+      if (!playerAction(roomCode, playerId, payload, Date.now())) {
+        return reply({ ok: false, error: "BAD_PHASE" });
+      }
+      sendViews(roomCode);
+      reply({ ok: true, data: null });
+    });
+
     // Note: the game clock ends a round early once every connected player has answered.
     socket.on("disconnect", () => {
       const { roomCode, playerId } = socket.data;

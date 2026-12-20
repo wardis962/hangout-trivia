@@ -37,6 +37,14 @@ function performancesFor(players: PlayerPublic[], view: GameView | null): Map<st
         bubble: locked ? "✓" : "💭",
         tone: locked ? "good" : "neutral",
       });
+    } else if (view.stage === "judging") {
+      const entry = view.judge.find((x) => x.playerId === p.playerId);
+      out.set(p.playerId, {
+        ...base,
+        pose: "idle",
+        bubble: entry?.answer || "...",
+        tone: entry?.rejected ? "bad" : "neutral",
+      });
     } else if (view.stage === "reveal") {
       const r = view.reveal.find((x) => x.playerId === p.playerId);
       const unique = r?.outcome === "unique";
@@ -258,6 +266,7 @@ export default function RoomPage() {
           playerId={playerId}
           isLeader={isLeader}
           onSubmit={(text) => getSocket().emit("mode:answer", { text }, () => undefined)}
+          onJudge={(action) => getSocket().emit("mode:judge", action, () => undefined)}
           onBackToLobby={backToLobby}
         />
       )}

@@ -1,11 +1,14 @@
 // Plays a full No Duplicates game on its own short-timer server. Run: npm run smoke:game
 import { spawn } from "node:child_process";
 import { io, type Socket } from "socket.io-client";
+import { QUESTIONS } from "../src/server/data/noDuplicatesQuestions";
 import { matchAnswer } from "../src/server/modes/answerMatching";
+import { noDuplicates } from "../src/server/modes/noDuplicates";
 import type {
   Ack,
   ClientToServerEvents,
   GameView,
+  PlayerPublic,
   RoomCode,
   ServerToClientEvents,
 } from "../src/shared/types";
@@ -58,6 +61,36 @@ async function main(): Promise<void> {
   check("no typo guessing for short words", matchAnswer("Irak", list) === null);
   check("unknown answer", matchAnswer("Narnia", list) === null);
 
+  console.log("judging rules");
+  const fixture = (id: string, isLeader: boolean): PlayerPublic =>
+    ({ playerId: id, nickname: id, isLeader, ready: true, connected: true, x: 0, y: 0, equipped: { color: "blue", hat: "none" } });
+  const players = [fixture("L", true), fixture("P", false), fixture("Q", false)];
+  const everyone = new Set(["L", "P", "Q"]);
+  const LATE = 30_000; // past the answer timer, so a round ends even if someone has not answered
+  const fruit = { prompt: "Name a fruit", answers: ["Apple", "Banana", "Cherry"] };
+  const round = (question: { prompt: string; answers?: readonly string[] }, said: Record<string, string>) => {
+    let st = noDuplicates.init(players, {}, 0);
+    st = { ...st, questions: [question] };
+    for (const [id, text] of Object.entries(said)) st = noDuplicates.handleAction(st, id, text, 1);
+    return noDuplicates.tick(st, LATE, everyone);
+  };
+  const skipped = round(fruit, { L: "apple", P: "Banana", Q: "cherry" });
+  check("closed question with only listed answers skips judging", skipped.stage === "reveal");
+  const flagged = round(fruit, { L: "apple", P: "Banana", Q: "pizza" });
+  check("an unlisted answer on a closed question needs a ruling", flagged.stage === "judging");
+  check("and starts rejected", noDuplicates.getView(flagged, "L", LATE).judge.find((e) => e.playerId === "Q")?.rejected === true);
+  const open = round({ prompt: "Name something round" }, { L: "ball", P: "Moon", Q: "coin" });
+  check("open question always goes to judging", open.stage === "judging");
+  check("and starts accepted", noDuplicates.getView(open, "L", LATE).judge.every((e) => !e.rejected));
+  const alone = round({ prompt: "Name something round" }, { L: "ball" });
+  check("nothing to judge if only the leader answered", alone.stage === "reveal");
+  const gone = noDuplicates.tick(flagged, LATE + 1, new Set(["P", "Q"]));
+  check("no leader connected: defaults stand", gone.stage === "reveal");
+  const included = noDuplicates.handleAction(flagged, "L", { kind: "toggle", playerId: "Q" }, LATE + 1);
+  check("leader includes an unlisted answer", noDuplicates.getView(included, "L", LATE + 1).judge.find((e) => e.playerId === "Q")?.rejected === false);
+  check("a player cannot judge", noDuplicates.handleAction(flagged, "P", { kind: "toggle", playerId: "Q" }, LATE + 1) === flagged);
+  check("judging gets 60s by default", noDuplicates.getView(flagged, "L", LATE).msLeft === 60_000);
+
   console.log("full game");
   const a = await connect();
   const b = await connect();
@@ -83,17 +116,45 @@ async function main(): Promise<void> {
   const first = await viewB((v) => v.stage === "answering" && v.round === 1);
   check("question arrives without answers", first.prompt.startsWith("Name") && first.reveal.length === 0);
 
-  // A and B give the same nonsense, C stays wrong in a different way.
-  await call((cb) => a.emit("mode:answer", { text: "zzzz" }, cb));
+  // A and B give the same answer, C gives one that is on no list.
+  // Open question: the leader rejects B. Closed question: C starts rejected and the leader includes it.
+  const listed = QUESTIONS.find((q) => q.prompt === first.prompt)?.answers;
+  const closed = listed !== undefined;
+  const same = listed ? listed[0].split("|")[0] : "zzzz";
+  console.log(`  (round 1 is a ${closed ? "closed" : "open"} question: "${first.prompt}")`);
+  await call((cb) => a.emit("mode:answer", { text: same }, cb));
   const beforeReveal = await viewB((v) => v.submittedIds.length === 1);
   check("others cannot see an answer early", beforeReveal.myAnswer === null && beforeReveal.reveal.length === 0);
   const twice = await call((cb) => a.emit("mode:answer", { text: "changed" }, cb));
   check("one answer per round", !twice.ok);
-  await call((cb) => b.emit("mode:answer", { text: "zzzz" }, cb));
+  await call((cb) => b.emit("mode:answer", { text: same }, cb));
   await call((cb) => c.emit("mode:answer", { text: "qqqq" }, cb));
+  const judging = await viewA((v) => v.stage === "judging" && v.round === 1);
+  check("judging shows every answer", judging.judge.length === 3, judging.judge);
+  check("same answers are grouped", judging.judge.filter((e) => e.sameCount === 1).length === 2, judging.judge);
+  const early = await viewB((v) => v.stage === "judging" && v.round === 1);
+  check("answers stay hidden until judging", early.reveal.length === 0);
+  const sneaky = await call((cb) => b.emit("mode:judge", { kind: "toggle", playerId: "game-leader-0001" }, cb));
+  check("only the leader judges", !sneaky.ok, sneaky);
+  const own = await call((cb) => a.emit("mode:judge", { kind: "toggle", playerId: "game-leader-0001" }, cb));
+  check("leader cannot judge their own answer", !own.ok, own);
+  const defaultC = judging.judge.find((e) => e.playerId === "game-guest-00003");
+  check("unlisted answers start rejected only on closed questions", defaultC?.rejected === closed && defaultC?.unlisted === closed, defaultC);
+  const target = closed ? "game-guest-00003" : "game-guest-00002";
+  check("leader flips an answer", (await call((cb) => a.emit("mode:judge", { kind: "toggle", playerId: target }, cb))).ok);
+  await viewA((v) => v.stage === "judging" && v.judge.find((e) => e.playerId === target)?.rejected === !closed);
+  check("leader finishes judging", (await call((cb) => a.emit("mode:judge", { kind: "done" }, cb))).ok);
   const reveal = await viewA((v) => v.stage === "reveal" && v.round === 1);
-  check("reveal once everyone answered", reveal.reveal.length === 3);
-  check("off-list answers score 0", reveal.reveal.every((r) => r.outcome === "invalid" && r.points === 0), reveal.reveal);
+  const outcome = (id: string) => reveal.reveal.find((r) => r.playerId === id)?.outcome;
+  check("reveal lists everyone", reveal.reveal.length === 3);
+  if (closed) {
+    check("matching listed answers are duplicates", outcome("game-leader-0001") === "duplicate" && outcome("game-guest-00002") === "duplicate", reveal.reveal);
+    check("an included answer scores", outcome("game-guest-00003") === "unique", reveal.reveal);
+  } else {
+    check("rejected answer scores 0", outcome("game-guest-00002") === "invalid", reveal.reveal);
+    check("answer left alone by a rejection is unique", outcome("game-leader-0001") === "unique", reveal.reveal);
+    check("different answer is unique", outcome("game-guest-00003") === "unique", reveal.reveal);
+  }
 
   const second = await viewA((v) => v.stage === "answering" && v.round === 2);
   check("next round starts", second.submittedIds.length === 0);
@@ -107,7 +168,7 @@ async function main(): Promise<void> {
 }
 
 const server = spawn(process.execPath, ["--import", "tsx", "src/server/index.ts"], {
-  env: { ...process.env, PORT: String(PORT), ND_ROUNDS: "2", ND_ANSWER_MS: "3000", ND_REVEAL_MS: "600" },
+  env: { ...process.env, PORT: String(PORT), ND_ROUNDS: "2", ND_ANSWER_MS: "3000", ND_JUDGE_MS: "3000", ND_REVEAL_MS: "600" },
   stdio: "inherit",
 });
 

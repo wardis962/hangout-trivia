@@ -1,21 +1,30 @@
 import { randomInt } from "node:crypto";
-import { ANSWER_MAX_LENGTH, type RevealedAnswer } from "../../shared/types";
+import { ANSWER_MAX_LENGTH, type JudgeAction, type JudgeEntry, type RevealedAnswer } from "../../shared/types";
 import { QUESTIONS, type OpenQuestion } from "../data/noDuplicatesQuestions";
-import { matchAnswer } from "./answerMatching";
+import { matchAnswer, normalize, withinOneEdit } from "./answerMatching";
 import type { GameModeHandler } from "./types";
 
 const ROUNDS = Number(process.env.ND_ROUNDS ?? 8);
 const ANSWER_MS = Number(process.env.ND_ANSWER_MS ?? 20_000);
+const JUDGE_MS = Number(process.env.ND_JUDGE_MS ?? 60_000);
 const REVEAL_MS = Number(process.env.ND_REVEAL_MS ?? 7_000);
 const UNIQUE_POINTS = 100;
+const FUZZY_MIN_LENGTH = 5;
 
 interface State {
   playerIds: string[];
+  /** The leader at game start. Only this player may judge. */
+  leaderId: string;
   questions: OpenQuestion[];
   index: number;
-  stage: "answering" | "reveal" | "results";
+  stage: "answering" | "judging" | "reveal" | "results";
   deadline: number;
   answers: Map<string, string>;
+  /** playerId -> group key; answers with the same key count as the same answer. */
+  groups: Map<string, string>;
+  /** Answers not on the list of a closed question. They start rejected; the leader can include them. */
+  unlisted: Set<string>;
+  rejected: Set<string>;
   reveal: RevealedAnswer[];
   scores: Map<string, number>;
 }
@@ -29,33 +38,78 @@ function pickQuestions(count: number): OpenQuestion[] {
   return picked;
 }
 
-/** Scores a finished round: only answers on the list that nobody else gave earn points. */
-function scoreRound(state: State, question: OpenQuestion): RevealedAnswer[] {
-  const matched = state.playerIds.map((playerId) => {
-    const answer = state.answers.get(playerId) ?? "";
-    return { playerId, answer, canonical: answer ? matchAnswer(answer, question.answers) : null };
-  });
-  const uses = new Map<string, number>();
-  for (const m of matched) {
-    if (m.canonical) uses.set(m.canonical, (uses.get(m.canonical) ?? 0) + 1);
+/** Plain plural and one-typo differences count as the same answer. */
+function looseKey(answer: string): string {
+  const n = normalize(answer) || answer.trim().toLowerCase();
+  return n.length > 3 && n.endsWith("s") && !n.endsWith("ss") ? n.slice(0, -1) : n;
+}
+
+/** Puts answers that mean the same thing under one key. The list only helps with aliases. */
+function groupAnswers(answers: ReadonlyMap<string, string>, question: OpenQuestion): Map<string, string> {
+  const groups = new Map<string, string>();
+  const seen: string[] = [];
+  for (const [playerId, answer] of answers) {
+    const canonical = question.answers ? matchAnswer(answer, question.answers) : null;
+    if (canonical) {
+      groups.set(playerId, `list:${canonical}`);
+      continue;
+    }
+    const key = looseKey(answer);
+    const near = key.length >= FUZZY_MIN_LENGTH ? seen.find((k) => withinOneEdit(k, key)) : undefined;
+    const chosen = near ?? key;
+    if (!near) seen.push(key);
+    groups.set(playerId, `free:${chosen}`);
   }
-  return matched.map(({ playerId, answer, canonical }) => {
+  return groups;
+}
+
+/** Players whose answer is accepted, grouped by what they said. */
+function acceptedGroups(state: State): Map<string, string[]> {
+  const byGroup = new Map<string, string[]>();
+  for (const [playerId, key] of state.groups) {
+    if (state.rejected.has(playerId)) continue;
+    byGroup.set(key, [...(byGroup.get(key) ?? []), playerId]);
+  }
+  return byGroup;
+}
+
+/** Scores a judged round: accepted answers that nobody else gave earn points. */
+function scoreRound(state: State): RevealedAnswer[] {
+  const byGroup = acceptedGroups(state);
+  return state.playerIds.map((playerId) => {
+    const answer = state.answers.get(playerId) ?? "";
+    const key = state.groups.get(playerId);
     const outcome = !answer
       ? "blank"
-      : !canonical
+      : state.rejected.has(playerId) || !key
         ? "invalid"
-        : (uses.get(canonical) ?? 0) > 1
+        : (byGroup.get(key)?.length ?? 0) > 1
           ? "duplicate"
           : "unique";
     return { playerId, answer, outcome, points: outcome === "unique" ? UNIQUE_POINTS : 0 };
   });
 }
 
+function toReveal(state: State, nowMs: number): State {
+  const reveal = scoreRound(state);
+  const scores = new Map(state.scores);
+  for (const r of reveal) scores.set(r.playerId, (scores.get(r.playerId) ?? 0) + r.points);
+  return { ...state, stage: "reveal", deadline: nowMs + REVEAL_MS, reveal, scores };
+}
+
+function parseJudge(action: unknown): JudgeAction | null {
+  if (typeof action !== "object" || action === null) return null;
+  const a = action as Record<string, unknown>;
+  if (a.kind === "done") return { kind: "done" };
+  if (a.kind === "toggle" && typeof a.playerId === "string") return { kind: "toggle", playerId: a.playerId };
+  return null;
+}
+
 export const noDuplicates: GameModeHandler<State, unknown> = {
   info: {
     id: "no-duplicates",
     name: "No Duplicates",
-    description: "Name something nobody else will. Matching answers score nothing.",
+    description: "Name something nobody else will. The leader rules on every answer.",
     supportsTeams: false,
   },
 
@@ -63,33 +117,61 @@ export const noDuplicates: GameModeHandler<State, unknown> = {
     const playerIds = players.map((p) => p.playerId);
     return {
       playerIds,
+      leaderId: players.find((p) => p.isLeader)?.playerId ?? playerIds[0] ?? "",
       questions: pickQuestions(ROUNDS),
       index: 0,
       stage: "answering",
       deadline: nowMs + ANSWER_MS,
       answers: new Map(),
+      groups: new Map(),
+      unlisted: new Set(),
+      rejected: new Set(),
       reveal: [],
       scores: new Map(playerIds.map((id) => [id, 0])),
     };
   },
 
   handleAction(state, playerId, action, nowMs) {
-    if (state.stage !== "answering" || nowMs > state.deadline) return state;
-    if (!state.playerIds.includes(playerId) || state.answers.has(playerId)) return state;
-    if (typeof action !== "string") return state;
-    const text = action.trim().slice(0, ANSWER_MAX_LENGTH);
-    if (!text) return state;
-    return { ...state, answers: new Map(state.answers).set(playerId, text) };
+    if (!state.playerIds.includes(playerId)) return state;
+
+    if (state.stage === "answering") {
+      if (nowMs > state.deadline || state.answers.has(playerId) || typeof action !== "string") return state;
+      const text = action.trim().slice(0, ANSWER_MAX_LENGTH);
+      if (!text) return state;
+      return { ...state, answers: new Map(state.answers).set(playerId, text) };
+    }
+
+    if (state.stage === "judging" && playerId === state.leaderId) {
+      const judge = parseJudge(action);
+      if (!judge) return state;
+      if (judge.kind === "done") return toReveal(state, nowMs);
+      // The leader never rules on their own answer, and only answers that exist can be rejected.
+      if (judge.playerId === state.leaderId || !state.groups.has(judge.playerId)) return state;
+      const rejected = new Set(state.rejected);
+      if (!rejected.delete(judge.playerId)) rejected.add(judge.playerId);
+      return { ...state, rejected };
+    }
+    return state;
   },
 
   tick(state, nowMs, connectedIds) {
     if (state.stage === "answering") {
       const waiting = state.playerIds.some((id) => connectedIds.has(id) && !state.answers.has(id));
       if (waiting && nowMs < state.deadline) return state;
-      const reveal = scoreRound(state, state.questions[state.index]);
-      const scores = new Map(state.scores);
-      for (const r of reveal) scores.set(r.playerId, (scores.get(r.playerId) ?? 0) + r.points);
-      return { ...state, stage: "reveal", deadline: nowMs + REVEAL_MS, reveal, scores };
+      const groups = groupAnswers(state.answers, state.questions[state.index]);
+      // A closed question has an answer list: anything not on it starts rejected.
+      const closed = state.questions[state.index].answers !== undefined;
+      const unlisted = new Set(closed ? [...groups].filter(([, key]) => key.startsWith("free:")).map(([id]) => id) : []);
+      const judged = { ...state, groups, unlisted, rejected: new Set(unlisted) };
+      // Judging only matters if the leader has something to decide, and is there to decide it.
+      const others = [...groups.keys()].filter((id) => id !== state.leaderId);
+      const needsRuling = closed ? others.some((id) => unlisted.has(id)) : others.length > 0;
+      if (!needsRuling || !connectedIds.has(state.leaderId)) return toReveal(judged, nowMs);
+      return { ...judged, stage: "judging", deadline: nowMs + JUDGE_MS };
+    }
+    if (state.stage === "judging") {
+      if (nowMs < state.deadline && connectedIds.has(state.leaderId)) return state;
+      return toReveal(state, nowMs);
     }
     if (state.stage === "reveal" && nowMs >= state.deadline) {
       if (state.index + 1 >= state.questions.length) return { ...state, stage: "results" };
@@ -99,6 +181,9 @@ export const noDuplicates: GameModeHandler<State, unknown> = {
         stage: "answering",
         deadline: nowMs + ANSWER_MS,
         answers: new Map(),
+        groups: new Map(),
+        unlisted: new Set(),
+        rejected: new Set(),
         reveal: [],
       };
     }
@@ -111,6 +196,18 @@ export const noDuplicates: GameModeHandler<State, unknown> = {
     Array.from(state.scores, ([playerId, score]) => ({ playerId, score })).sort((a, b) => b.score - a.score),
 
   getView(state, playerId, nowMs) {
+    const byGroup = acceptedGroups(state);
+    const judge: JudgeEntry[] =
+      state.stage === "judging"
+        ? state.playerIds.flatMap((id) => {
+            const answer = state.answers.get(id);
+            const key = state.groups.get(id);
+            if (!answer || !key) return [];
+            const rejected = state.rejected.has(id);
+            const sameCount = rejected ? 0 : (byGroup.get(key)?.length ?? 1) - 1;
+            return [{ playerId: id, answer, rejected, unlisted: state.unlisted.has(id), sameCount }];
+          })
+        : [];
     return {
       modeId: "no-duplicates",
       stage: state.stage,
@@ -120,7 +217,8 @@ export const noDuplicates: GameModeHandler<State, unknown> = {
       msLeft: state.stage === "results" ? 0 : Math.max(0, state.deadline - nowMs),
       submittedIds: Array.from(state.answers.keys()),
       myAnswer: state.answers.get(playerId) ?? null,
-      reveal: state.stage === "answering" ? [] : state.reveal,
+      judge,
+      reveal: state.stage === "answering" || state.stage === "judging" ? [] : state.reveal,
       scores: this.getResults(state),
     };
   },
