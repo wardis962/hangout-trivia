@@ -60,13 +60,14 @@ export default function LobbyScene({
       <color attach="background" args={["#1a1216"]} />
       <CameraRig controller={controller} stageCount={performances.size} />
       {/* Warm, low fill so the fire and lamps stand out. */}
-      <hemisphereLight args={["#ffe8cc", "#4a2f3a", 0.9]} />
+      <hemisphereLight args={["#ffecd6", "#5a3a42", 1.15]} />
       <directionalLight
         position={[5, 10, 6]}
         color="#ffdcb0"
-        intensity={1.1}
+        intensity={1.35}
         castShadow
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={[2048, 2048]}
+        shadow-radius={3}
         shadow-camera-left={-12}
         shadow-camera-right={12}
         shadow-camera-top={10}
