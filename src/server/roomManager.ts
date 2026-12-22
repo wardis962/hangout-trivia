@@ -289,7 +289,12 @@ export function equipPlayer(code: RoomCode, playerId: string, equipped: unknown)
   const room = rooms.get(code);
   const player = room?.players.get(playerId);
   if (!room || !player || !isValidEquipped(equipped)) return null;
-  player.equipped = { color: equipped.color, hat: equipped.hat };
+  player.equipped = {
+    character: equipped.character,
+    color: equipped.color,
+    hat: equipped.hat,
+    face: equipped.face,
+  };
   return room;
 }
 

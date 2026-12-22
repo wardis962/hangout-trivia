@@ -6,8 +6,8 @@ import type { GameModeHandler } from "./types";
 
 const ROUNDS = Number(process.env.ND_ROUNDS ?? 8);
 const ANSWER_MS = Number(process.env.ND_ANSWER_MS ?? 20_000);
-const JUDGE_MS = Number(process.env.ND_JUDGE_MS ?? 60_000);
-const REVEAL_MS = Number(process.env.ND_REVEAL_MS ?? 7_000);
+const JUDGE_MS = Number(process.env.ND_JUDGE_MS ?? 20_000);
+const REVEAL_MS = Number(process.env.ND_REVEAL_MS ?? 4_000);
 const UNIQUE_POINTS = 100;
 const FUZZY_MIN_LENGTH = 5;
 

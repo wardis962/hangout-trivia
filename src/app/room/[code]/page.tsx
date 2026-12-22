@@ -373,7 +373,7 @@ export default function RoomPage() {
                 key={mode.id}
                 disabled={!isLeader}
                 onClick={() => startGame(mode.id)}
-                className={`btn anim-pop w-full !justify-start gap-3 !p-3 text-left ${look.className}`}
+                className={`btn anim-pop w-full !justify-start gap-3 !p-3 text-left !whitespace-normal ${look.className}`}
                 style={{ animationDelay: `${i * 90}ms` }}
               >
                 <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-black/15 text-3xl">{look.icon}</span>

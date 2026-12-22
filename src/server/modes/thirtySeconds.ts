@@ -4,7 +4,7 @@ import { PROMPTS, type ListPrompt } from "../data/thirtySecondsPrompts";
 import { matchAnswer } from "./answerMatching";
 import type { GameModeHandler } from "./types";
 
-const TURN_MS = Number(process.env.TS_TURN_MS ?? 8_000);
+const TURN_MS = Number(process.env.TS_TURN_MS ?? 12_000);
 const INTRO_MS = Number(process.env.TS_INTRO_MS ?? 4_000);
 const ROUND_END_MS = Number(process.env.TS_ROUND_END_MS ?? 5_000);
 const PAUSE_MS = Number(process.env.TS_PAUSE_MS ?? 30_000);

@@ -2,9 +2,10 @@
 import {
   DEFAULT_EQUIPPED,
   STARTING_COINS,
-  findColor,
-  findHat,
+  FREE_ITEM_IDS,
+  findItem,
   isValidEquipped,
+  type CosmeticKind,
   type Equipped,
 } from "@/shared/cosmetics";
 
@@ -15,14 +16,15 @@ export interface GuestProfile {
   xp: number;
   level: number;
   coins: number;
-  /** Ids of owned colors and hats. */
+  /** Ids of owned items of every kind. */
   unlockedCosmetics: string[];
   equippedCosmetics: Equipped;
 }
 
 const KEY = "hangout-trivia:profile";
-const VERSION = 2;
-const DEFAULT_UNLOCKED = [DEFAULT_EQUIPPED.color, DEFAULT_EQUIPPED.hat];
+const VERSION = 3;
+/** Versions whose coins and items carry over. 2 had only colors and hats. */
+const KEPT_VERSIONS: readonly (number | undefined)[] = [2, VERSION];
 
 // crypto.randomUUID is unavailable on plain http://<lan-ip> (not a secure context),
 // so build the id from getRandomValues, which works everywhere.
@@ -65,7 +67,7 @@ function freshProfile(playerId: string, nickname: string): GuestProfile {
     xp: 0,
     level: 1,
     coins: STARTING_COINS,
-    unlockedCosmetics: [...DEFAULT_UNLOCKED],
+    unlockedCosmetics: [...FREE_ITEM_IDS],
     equippedCosmetics: { ...DEFAULT_EQUIPPED },
   };
 }
@@ -78,14 +80,16 @@ function readOrCreateProfile(): GuestProfile {
       if (typeof parsed.playerId === "string" && parsed.playerId.length >= 8) {
         const base = freshProfile(parsed.playerId, typeof parsed.nickname === "string" ? parsed.nickname : "");
         // Profiles from before cosmetics existed (no version) get the starting coins.
-        if (parsed.version === VERSION) {
+        if (KEPT_VERSIONS.includes(parsed.version)) {
           base.xp = parsed.xp ?? 0;
           base.level = parsed.level ?? 1;
           base.coins = parsed.coins ?? STARTING_COINS;
           base.unlockedCosmetics = Array.from(
-            new Set([...DEFAULT_UNLOCKED, ...(parsed.unlockedCosmetics ?? [])]),
+            new Set([...FREE_ITEM_IDS, ...(parsed.unlockedCosmetics ?? [])]),
           );
-          if (isValidEquipped(parsed.equippedCosmetics)) base.equippedCosmetics = parsed.equippedCosmetics;
+          // Slots added since the profile was saved get their default.
+          const worn: unknown = { ...DEFAULT_EQUIPPED, ...parsed.equippedCosmetics };
+          if (isValidEquipped(worn)) base.equippedCosmetics = worn;
         }
         persist(base);
         return base;
@@ -114,9 +118,9 @@ function persist(profile: GuestProfile): void {
 }
 
 /** Buys an item with coins. Returns false if already owned, unknown, or too expensive. */
-export function buyCosmetic(kind: "color" | "hat", id: string): boolean {
+export function buyCosmetic(kind: CosmeticKind, id: string): boolean {
   const profile = loadProfile();
-  const item = kind === "color" ? findColor(id) : findHat(id);
+  const item = findItem(kind, id);
   if (!item || profile.unlockedCosmetics.includes(id) || profile.coins < item.price) return false;
   saveProfile({
     ...profile,
@@ -127,7 +131,7 @@ export function buyCosmetic(kind: "color" | "hat", id: string): boolean {
 }
 
 /** Equips an owned item. Returns the new loadout, or null if not owned. */
-export function equipCosmetic(kind: "color" | "hat", id: string): Equipped | null {
+export function equipCosmetic(kind: CosmeticKind, id: string): Equipped | null {
   const profile = loadProfile();
   if (!profile.unlockedCosmetics.includes(id)) return null;
   const equippedCosmetics: Equipped = { ...profile.equippedCosmetics, [kind]: id };

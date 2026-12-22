@@ -2,6 +2,7 @@
 import { spawn } from "node:child_process";
 import { io, type Socket } from "socket.io-client";
 import { QUESTIONS } from "../src/server/data/noDuplicatesQuestions";
+import { DEFAULT_EQUIPPED } from "../src/shared/cosmetics";
 import { matchAnswer } from "../src/server/modes/answerMatching";
 import { noDuplicates } from "../src/server/modes/noDuplicates";
 import type {
@@ -71,7 +72,7 @@ async function main(): Promise<void> {
 
   console.log("judging rules");
   const fixture = (id: string, isLeader: boolean): PlayerPublic =>
-    ({ playerId: id, nickname: id, isLeader, ready: true, connected: true, x: 0, y: 0, equipped: { color: "blue", hat: "none" } });
+    ({ playerId: id, nickname: id, isLeader, ready: true, connected: true, x: 0, y: 0, equipped: DEFAULT_EQUIPPED });
   const players = [fixture("L", true), fixture("P", false), fixture("Q", false)];
   const everyone = new Set(["L", "P", "Q"]);
   const LATE = 30_000; // past the answer timer, so a round ends even if someone has not answered
@@ -97,7 +98,7 @@ async function main(): Promise<void> {
   const included = noDuplicates.handleAction(flagged, "L", { kind: "toggle", playerId: "Q" }, LATE + 1);
   check("leader includes an unlisted answer", leaderView(included, LATE + 1).judge.find((e) => e.playerId === "Q")?.rejected === false);
   check("a player cannot judge", noDuplicates.handleAction(flagged, "P", { kind: "toggle", playerId: "Q" }, LATE + 1) === flagged);
-  check("judging gets 60s by default", leaderView(flagged, LATE).msLeft === 60_000);
+  check("judging gets 20s by default", leaderView(flagged, LATE).msLeft === 20_000);
 
   console.log("full game");
   const a = await connect();

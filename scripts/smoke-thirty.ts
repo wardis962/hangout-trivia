@@ -2,6 +2,7 @@
 import { spawn } from "node:child_process";
 import { io, type Socket } from "socket.io-client";
 import { PROMPTS } from "../src/server/data/thirtySecondsPrompts";
+import { DEFAULT_EQUIPPED } from "../src/shared/cosmetics";
 import { matchAnswer, normalize } from "../src/server/modes/answerMatching";
 import { thirtySeconds } from "../src/server/modes/thirtySeconds";
 import type {
@@ -61,7 +62,7 @@ function promptChecks(): void {
 function ruleChecks(): void {
   console.log("rules");
   const player = (id: string): PlayerPublic =>
-    ({ playerId: id, nickname: id, isLeader: id === "a", ready: true, connected: true, x: 0, y: 0, equipped: { color: "blue", hat: "none" } });
+    ({ playerId: id, nickname: id, isLeader: id === "a", ready: true, connected: true, x: 0, y: 0, equipped: DEFAULT_EQUIPPED });
   const everyone = new Set(["a", "b", "c", "d"]);
   const act = thirtySeconds.handleAction.bind(thirtySeconds);
   const tick = thirtySeconds.tick.bind(thirtySeconds);
@@ -93,7 +94,7 @@ function ruleChecks(): void {
 
   const wrong = act(start, "a", "Narnia", 5_000);
   check("unknown answer: no strike, same turn", look(wrong).rejected?.text === "Narnia" && look(wrong).strikes.A === 0 && look(wrong).activeId === "a");
-  check("and the clock keeps running", look(wrong, 5_000).msLeft === 7_000);
+  check("and the clock keeps running", look(wrong, 5_000).msLeft === 11_000);
   const ok = act(wrong, "a", "jorden", 5_500);
   check("typo is corrected", look(ok).last?.kind === "accepted" && look(ok).last?.answer === "Jordan");
   check("turn goes to the other team", look(ok).activeId === "b" && look(ok).nextId === "c" && look(ok).rejected === null);
@@ -104,11 +105,11 @@ function ruleChecks(): void {
   chain = act(chain, "d", "United States", 4_400);
   check("an alias counts as a repeat", look(chain).last?.kind === "repeat" && look(chain).activeId === "a");
 
-  check("answer just after the buzzer still counts", look(act(start, "a", "Egypt", 12_250)).last?.kind === "accepted");
-  check("no strike inside the grace period", tick(start, 12_250, everyone) === start);
-  const slow = tick(start, 12_300, everyone);
+  check("answer just after the buzzer still counts", look(act(start, "a", "Egypt", 16_250)).last?.kind === "accepted");
+  check("no strike inside the grace period", tick(start, 16_250, everyone) === start);
+  const slow = tick(start, 16_300, everyone);
   check("timeout is a strike", look(slow).last?.kind === "timeout" && look(slow).strikes.A === 1 && look(slow).activeId === "b");
-  check("too late is ignored", act(start, "a", "Egypt", 12_301) === start);
+  check("too late is ignored", act(start, "a", "Egypt", 16_301) === start);
 
   const lost = act({ ...start, strikes: { A: 2, B: 0 }, used: new Set(["Egypt"]) }, "a", "Egypt", 5_000);
   check("third strike loses the round", look(lost).stage === "roundEnd" && look(lost).roundWinner === "B" && look(lost).wins.B === 1);
@@ -122,7 +123,7 @@ function ruleChecks(): void {
   check("winners top the results", look(final).scores.slice(0, 2).every((s) => ["b", "d"].includes(s.playerId)));
 
   const skipped = tick(start, 6_000, new Set(["b", "c", "d"]));
-  check("offline player is skipped with a full clock", look(skipped, 6_000).activeId === "c" && look(skipped, 6_000).msLeft === 8_000 && look(skipped).strikes.A === 0);
+  check("offline player is skipped with a full clock", look(skipped, 6_000).activeId === "c" && look(skipped, 6_000).msLeft === 12_000 && look(skipped).strikes.A === 0);
   const paused = tick(start, 6_000, new Set(["b", "d"]));
   check("whole team offline pauses", look(paused).stage === "paused");
   check("and resumes when one is back", look(tick(paused, 20_000, new Set(["b", "c", "d"]))).activeId === "c");
