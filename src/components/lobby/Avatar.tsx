@@ -123,9 +123,9 @@ export interface Performance {
 }
 
 const BUBBLE_TONES = {
-  neutral: "bg-white text-neutral-900",
-  good: "bg-emerald-500 text-white",
-  bad: "bg-red-500 text-white",
+  neutral: "bg-cream text-night shadow-[0_3px_0_rgb(0_0_0/0.3)]",
+  good: "bg-leaf text-night shadow-[0_3px_0_var(--color-leaf-deep)]",
+  bad: "bg-rug text-cream shadow-[0_3px_0_var(--color-rug-deep)]",
 };
 
 interface AvatarProps {
@@ -257,9 +257,12 @@ export default function Avatar({ player, isMe, controller, performance }: Avatar
         </group>
       </group>
       {performance?.bubble && (
-        <Html center position={[0, 3.15, 0]} style={{ pointerEvents: "none" }} zIndexRange={[5, 0]}>
+        <Html center position={[0, 3.5, 0]} style={{ pointerEvents: "none" }} zIndexRange={[5, 0]}>
+          {/* Keyed by its text, so every new answer pops in. */}
           <span
-            className={`block max-w-24 truncate whitespace-nowrap rounded-xl px-2 py-1 text-sm font-bold shadow ${BUBBLE_TONES[performance.tone]}`}
+            key={performance.bubble}
+            dir="auto"
+            className={`anim-pop block max-w-28 truncate whitespace-nowrap rounded-2xl px-2.5 py-1 text-base font-extrabold ${BUBBLE_TONES[performance.tone]}`}
           >
             {performance.bubble}
           </span>
@@ -267,11 +270,12 @@ export default function Avatar({ player, isMe, controller, performance }: Avatar
       )}
       <Html center position={[0, 2.6, 0]} style={{ pointerEvents: "none" }} zIndexRange={[5, 0]}>
         <span
-          className={`whitespace-nowrap rounded bg-black/60 px-1.5 py-0.5 text-xs text-white ${
-            isMe ? "font-bold" : ""
-          }`}
+          dir="auto"
+          className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-extrabold ${
+            isMe ? "bg-ember text-night" : "bg-night/75 text-cream"
+          } ${player.connected ? "" : "opacity-50"}`}
         >
-          {!performance && player.ready && <span className="mr-1 text-emerald-400">✓</span>}
+          {!performance && player.ready && <span className={`mr-1 ${isMe ? "" : "text-leaf"}`}>✓</span>}
           {player.nickname}
         </span>
       </Html>

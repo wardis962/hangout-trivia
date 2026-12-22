@@ -1,8 +1,10 @@
 // Line-up used while a game is on. Kept free of three.js imports.
 export const PER_ROW = 4;
 export const SPOT_GAP = 2.2;
-export const ROW_GAP = 2;
-export const STAGE_Y = 2.6;
+// Rows far enough apart that a speech bubble does not cover the heads behind it,
+// starting just in front of the table so three rows still fit in the room.
+export const ROW_GAP = 2.6;
+export const STAGE_Y = 1.7;
 
 /** Where the nth of `count` players stands while a game is on. */
 export function stageSpot(index: number, count: number): { x: number; y: number } {

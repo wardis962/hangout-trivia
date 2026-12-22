@@ -1,0 +1,26 @@
+const TONES = {
+  ember: "text-ember",
+  good: "text-leaf",
+  bad: "text-rug",
+  teamA: "text-team-a",
+  teamB: "text-team-b",
+} as const;
+
+export type SplashTone = keyof typeof TONES;
+
+/**
+ * Big announcement that zooms in over everything and fades away on its own.
+ * Give it a key per event: it plays once when mounted.
+ */
+export default function Splash({ text, sub, tone }: { text: string; sub?: string; tone: SplashTone }) {
+  return (
+    <div className="pointer-events-none fixed inset-x-0 top-[42dvh] bottom-0 z-50 flex items-center justify-center px-4" aria-hidden>
+      {/* Dims what is behind, so the words read over any panel. */}
+      <div className="splash-backdrop absolute inset-0 bg-[radial-gradient(closest-side,rgb(26_18_22/0.85),rgb(26_18_22/0.55)_60%,transparent)]" />
+      <div className="splash-text relative text-center">
+        <p className={`title-pop font-display text-6xl leading-none sm:text-7xl ${TONES[tone]}`}>{text}</p>
+        {sub && <p className="title-pop mt-2 text-2xl text-cream">{sub}</p>}
+      </div>
+    </div>
+  );
+}

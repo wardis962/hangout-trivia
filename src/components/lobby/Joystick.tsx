@@ -37,8 +37,9 @@ export default function Joystick({ onChange }: { onChange: (x: number, y: number
   return (
     <div
       ref={baseRef}
-      className="absolute bottom-4 left-4 touch-none select-none rounded-full bg-white/20"
-      style={{ width: BASE_SIZE, height: BASE_SIZE }}
+      className="absolute left-4 z-20 touch-none select-none rounded-full border-[3px] border-cream/25 bg-night/45 shadow-[inset_0_4px_12px_rgb(0_0_0/0.5)] backdrop-blur-sm"
+      style={{ width: BASE_SIZE, height: BASE_SIZE, bottom: "max(1.5rem, env(safe-area-inset-bottom))" }}
+      aria-label="Move stick"
       onPointerDown={(e) => {
         pointerId.current = e.pointerId;
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -52,7 +53,7 @@ export default function Joystick({ onChange }: { onChange: (x: number, y: number
     >
       <div
         ref={knobRef}
-        className="absolute rounded-full bg-white/70"
+        className="absolute rounded-full bg-[radial-gradient(circle_at_35%_30%,#ffe0a8,var(--color-ember)_55%,var(--color-ember-deep))] shadow-[0_4px_0_rgb(0_0_0/0.35)]"
         style={{
           width: KNOB_SIZE,
           height: KNOB_SIZE,

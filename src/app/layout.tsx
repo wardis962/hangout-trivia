@@ -1,5 +1,13 @@
 import type { Metadata, Viewport } from "next";
+import { Baloo_Bhaijaan_2 } from "next/font/google";
 import "./globals.css";
+
+// Rounded and chunky for a game feel, with Arabic so every nickname gets the same look.
+const game = Baloo_Bhaijaan_2({
+  subsets: ["latin", "arabic"],
+  weight: "variable",
+  variable: "--font-game",
+});
 
 export const metadata: Metadata = {
   title: "Hangout Trivia",
@@ -10,12 +18,14 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: "#1a1216",
+  colorScheme: "dark",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="h-full antialiased">
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html lang="en" className={`${game.variable} h-full antialiased`}>
+      <body className="bg-cozy flex min-h-full flex-col">{children}</body>
     </html>
   );
 }

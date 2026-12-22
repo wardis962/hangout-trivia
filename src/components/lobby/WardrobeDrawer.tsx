@@ -2,7 +2,10 @@
 
 import { COLORS, HATS } from "@/shared/cosmetics";
 import { buyCosmetic, equipCosmetic, type GuestProfile } from "@/lib/profile";
+import { play } from "@/lib/sound";
 import type { Equipped } from "@/shared/cosmetics";
+
+const HAT_ICONS: Record<string, string> = { none: "🚫", cap: "🧢", cone: "🥳", tophat: "🎩", crown: "👑" };
 
 interface WardrobeDrawerProps {
   profile: GuestProfile;
@@ -13,57 +16,70 @@ interface WardrobeDrawerProps {
 export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDrawerProps) {
   const owned = new Set(profile.unlockedCosmetics);
 
-  function action(kind: "color" | "hat", id: string, price: number) {
+  function choose(kind: "color" | "hat", id: string): void {
+    if (!owned.has(id)) {
+      if (!buyCosmetic(kind, id)) return play("reject");
+      play("correct");
+    } else play("tap");
+    const next = equipCosmetic(kind, id);
+    if (next) onEquip(next);
+  }
+
+  /** One tile per item: tap to wear it, or to buy it if it is not yours yet. */
+  function tile(kind: "color" | "hat", id: string, name: string, price: number, art: React.ReactNode) {
     const isOwned = owned.has(id);
     const isEquipped = profile.equippedCosmetics[kind] === id;
     const canAfford = profile.coins >= price;
-    const label = isEquipped ? "Equipped" : isOwned ? "Equip" : `Buy ${price}`;
     return (
-      <button
-        disabled={isEquipped || (!isOwned && !canAfford)}
-        className="rounded-md bg-indigo-600 px-2 py-1 text-xs font-semibold text-white disabled:opacity-40"
-        onClick={() => {
-          if (!isOwned && !buyCosmetic(kind, id)) return;
-          const next = equipCosmetic(kind, id);
-          if (next) onEquip(next);
-        }}
-      >
-        {label}
-      </button>
+      <li key={id}>
+        <button
+          type="button"
+          disabled={isEquipped || (!isOwned && !canAfford)}
+          aria-pressed={isEquipped}
+          onClick={() => choose(kind, id)}
+          className={`flex w-full flex-col items-center gap-1 rounded-2xl border-[3px] p-2 transition active:scale-95 disabled:cursor-default ${
+            isEquipped ? "border-ember bg-ember/15" : "border-cream/10 bg-black/25"
+          } ${!isOwned && !canAfford ? "opacity-45" : ""}`}
+        >
+          {art}
+          <span className="text-xs font-extrabold">{name}</span>
+          <span className={`text-xs font-extrabold ${isEquipped ? "text-ember" : isOwned ? "text-muted" : "text-cream"}`}>
+            {isEquipped ? "Wearing" : isOwned ? "Owned" : `🪙 ${price}`}
+          </span>
+        </button>
+      </li>
     );
   }
 
   return (
-    <div className="absolute inset-x-0 bottom-0 z-10 max-h-[70%] overflow-y-auto rounded-t-2xl bg-neutral-900/95 p-4 text-white shadow-2xl">
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="font-bold">Wardrobe</h2>
-        <span className="text-sm">🪙 {profile.coins}</span>
-        <button className="text-sm underline" onClick={onClose}>
-          Close
+    <div className="card anim-rise absolute inset-x-2 bottom-2 z-30 max-h-[75%] overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="mb-3 flex items-center gap-2">
+        <h2 className="title-pop flex-1 text-2xl text-ember">Wardrobe</h2>
+        <span className="chip text-ember">🪙 {profile.coins}</span>
+        <button className="btn btn-ghost h-10 w-10 !p-0" onClick={onClose} aria-label="Close wardrobe">
+          ✕
         </button>
       </div>
 
-      <h3 className="mb-1 text-xs uppercase opacity-60">Colors</h3>
-      <ul className="mb-3 grid grid-cols-2 gap-2">
-        {COLORS.map((c) => (
-          <li key={c.id} className="flex items-center justify-between gap-2 rounded-lg bg-white/10 p-2">
-            <span className="flex items-center gap-2 text-sm">
-              <span className="inline-block h-4 w-4 rounded-full" style={{ background: c.hex }} />
-              {c.name}
-            </span>
-            {action("color", c.id, c.price)}
-          </li>
-        ))}
+      <h3 className="mb-1.5 text-xs font-extrabold uppercase tracking-wider text-muted">Shirt</h3>
+      <ul className="mb-4 grid grid-cols-3 gap-2">
+        {COLORS.map((c) =>
+          tile(
+            "color",
+            c.id,
+            c.name,
+            c.price,
+            <span
+              className="block h-9 w-9 rounded-full border-[3px] border-night/40 shadow-[0_3px_0_rgb(0_0_0/0.35)]"
+              style={{ background: c.hex }}
+            />,
+          ),
+        )}
       </ul>
 
-      <h3 className="mb-1 text-xs uppercase opacity-60">Hats</h3>
-      <ul className="grid grid-cols-2 gap-2">
-        {HATS.map((h) => (
-          <li key={h.id} className="flex items-center justify-between gap-2 rounded-lg bg-white/10 p-2">
-            <span className="text-sm">{h.name}</span>
-            {action("hat", h.id, h.price)}
-          </li>
-        ))}
+      <h3 className="mb-1.5 text-xs font-extrabold uppercase tracking-wider text-muted">Hat</h3>
+      <ul className="grid grid-cols-3 gap-2">
+        {HATS.map((h) => tile("hat", h.id, h.name, h.price, <span className="text-3xl leading-9">{HAT_ICONS[h.id] ?? "🎩"}</span>))}
       </ul>
     </div>
   );

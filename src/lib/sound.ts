@@ -1,0 +1,191 @@
+// Game sounds, made on the fly with Web Audio: nothing to download, nothing to license.
+// Browsers only allow audio after a tap, so armSound() unlocks it on the first one.
+
+export type SoundName =
+  | "tap"
+  | "join"
+  | "ready"
+  | "go"
+  | "turn"
+  | "tick"
+  | "correct"
+  | "reject"
+  | "strike"
+  | "lock"
+  | "whoosh"
+  | "win"
+  | "lose"
+  | "fanfare";
+
+const MUTE_KEY = "hangout-trivia:muted";
+let ctx: AudioContext | null = null;
+let muted: boolean | null = null;
+const listeners = new Set<() => void>();
+
+function context(): AudioContext | null {
+  if (typeof window === "undefined" || !("AudioContext" in window)) return null;
+  ctx ??= new AudioContext();
+  return ctx;
+}
+
+/** Call from any component on mount; resumes audio on the first user gesture. */
+const UNLOCK_EVENTS = ["pointerdown", "touchend", "click", "keydown"] as const;
+
+export function armSound(): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  // iPhones only accept some gestures, so keep listening until audio is really running.
+  const unlock = (): void => {
+    const ac = context();
+    if (!ac) return stop();
+    if (ac.state === "running") return stop();
+    void ac.resume().then(() => {
+      if (ac.state === "running") stop();
+    });
+  };
+  const stop = (): void => UNLOCK_EVENTS.forEach((e) => window.removeEventListener(e, unlock, true));
+  UNLOCK_EVENTS.forEach((e) => window.addEventListener(e, unlock, true));
+  return stop;
+}
+
+export function isMuted(): boolean {
+  if (muted === null) {
+    try {
+      muted = localStorage.getItem(MUTE_KEY) === "1";
+    } catch {
+      muted = false;
+    }
+  }
+  return muted;
+}
+
+export function setMuted(next: boolean): void {
+  muted = next;
+  try {
+    localStorage.setItem(MUTE_KEY, next ? "1" : "0");
+  } catch {
+    // storage blocked: the choice lasts for this visit only
+  }
+  listeners.forEach((fn) => fn());
+}
+
+export function subscribeMuted(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+/** Short buzz on phones that support it (not iPhones). */
+export function vibrate(pattern: number | number[]): void {
+  if (isMuted() || typeof navigator === "undefined" || !("vibrate" in navigator)) return;
+  navigator.vibrate(pattern);
+}
+
+interface Note {
+  freq: number;
+  /** Seconds after the sound starts. */
+  at?: number;
+  dur: number;
+  type?: OscillatorType;
+  gain?: number;
+  /** Glide to this frequency over the note. */
+  to?: number;
+}
+
+function notes(list: Note[]): void {
+  const ac = context();
+  if (!ac || ac.state !== "running") return;
+  const now = ac.currentTime + 0.01;
+  for (const n of list) {
+    const start = now + (n.at ?? 0);
+    const osc = ac.createOscillator();
+    const amp = ac.createGain();
+    osc.type = n.type ?? "triangle";
+    osc.frequency.setValueAtTime(n.freq, start);
+    if (n.to) osc.frequency.exponentialRampToValueAtTime(n.to, start + n.dur);
+    const peak = n.gain ?? 0.2;
+    amp.gain.setValueAtTime(0.0001, start);
+    amp.gain.exponentialRampToValueAtTime(peak, start + 0.012);
+    amp.gain.exponentialRampToValueAtTime(0.0001, start + n.dur);
+    osc.connect(amp).connect(ac.destination);
+    osc.start(start);
+    osc.stop(start + n.dur + 0.02);
+  }
+}
+
+function noise(dur: number, from: number, to: number, gain: number): void {
+  const ac = context();
+  if (!ac || ac.state !== "running") return;
+  const buffer = ac.createBuffer(1, Math.ceil(ac.sampleRate * dur), ac.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const src = ac.createBufferSource();
+  const filter = ac.createBiquadFilter();
+  const amp = ac.createGain();
+  src.buffer = buffer;
+  filter.type = "bandpass";
+  filter.Q.value = 1.2;
+  const t = ac.currentTime;
+  filter.frequency.setValueAtTime(from, t);
+  filter.frequency.exponentialRampToValueAtTime(to, t + dur);
+  amp.gain.setValueAtTime(gain, t);
+  amp.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(filter).connect(amp).connect(ac.destination);
+  src.start();
+}
+
+// Notes of a C major scale, so everything sounds friendly together.
+const C5 = 523.25;
+const E5 = 659.25;
+const G5 = 783.99;
+const C6 = 1046.5;
+
+const SOUNDS: Record<SoundName, () => void> = {
+  tap: () => notes([{ freq: 880, dur: 0.06, type: "square", gain: 0.05 }]),
+  lock: () => notes([{ freq: 520, dur: 0.05, type: "square", gain: 0.07 }, { freq: 780, at: 0.05, dur: 0.08, type: "square", gain: 0.07 }]),
+  join: () => notes([{ freq: E5, dur: 0.1 }, { freq: G5, at: 0.08, dur: 0.16 }]),
+  ready: () => notes([{ freq: C5, dur: 0.09 }, { freq: E5, at: 0.07, dur: 0.09 }, { freq: G5, at: 0.14, dur: 0.18 }]),
+  go: () =>
+    notes([
+      { freq: G5 / 2, dur: 0.12, type: "square", gain: 0.08 },
+      { freq: G5 / 2, at: 0.2, dur: 0.12, type: "square", gain: 0.08 },
+      { freq: G5, at: 0.4, dur: 0.35, type: "square", gain: 0.1 },
+    ]),
+  turn: () => notes([{ freq: G5, dur: 0.1, gain: 0.25 }, { freq: C6, at: 0.09, dur: 0.22, gain: 0.25 }]),
+  tick: () => notes([{ freq: 1500, dur: 0.04, type: "square", gain: 0.06 }]),
+  correct: () => notes([{ freq: C5, dur: 0.08 }, { freq: E5, at: 0.06, dur: 0.08 }, { freq: C6, at: 0.12, dur: 0.22 }]),
+  reject: () => notes([{ freq: 260, dur: 0.14, type: "square", gain: 0.07, to: 200 }]),
+  strike: () =>
+    notes([
+      { freq: 116, dur: 0.5, type: "sawtooth", gain: 0.14 },
+      { freq: 110, dur: 0.5, type: "sawtooth", gain: 0.14 },
+    ]),
+  whoosh: () => noise(0.35, 400, 2600, 0.12),
+  win: () =>
+    notes([
+      { freq: C5, dur: 0.12 },
+      { freq: E5, at: 0.1, dur: 0.12 },
+      { freq: G5, at: 0.2, dur: 0.12 },
+      { freq: C6, at: 0.3, dur: 0.4, gain: 0.25 },
+    ]),
+  lose: () =>
+    notes([
+      { freq: 392, dur: 0.3, type: "sawtooth", gain: 0.07 },
+      { freq: 370, at: 0.32, dur: 0.3, type: "sawtooth", gain: 0.07 },
+      { freq: 349, at: 0.64, dur: 0.3, type: "sawtooth", gain: 0.07 },
+      { freq: 330, at: 0.96, dur: 0.7, type: "sawtooth", gain: 0.07, to: 300 },
+    ]),
+  fanfare: () =>
+    notes([
+      { freq: G5 / 2, dur: 0.12, type: "square", gain: 0.08 },
+      { freq: C5, at: 0.12, dur: 0.12, type: "square", gain: 0.08 },
+      { freq: E5, at: 0.24, dur: 0.12, type: "square", gain: 0.08 },
+      { freq: G5, at: 0.36, dur: 0.3, type: "square", gain: 0.09 },
+      { freq: E5, at: 0.66, dur: 0.12, type: "square", gain: 0.08 },
+      { freq: G5, at: 0.78, dur: 0.18, type: "square", gain: 0.09 },
+      { freq: C6, at: 0.98, dur: 0.6, type: "triangle", gain: 0.25 },
+    ]),
+};
+
+export function play(name: SoundName): void {
+  if (isMuted()) return;
+  SOUNDS[name]();
+}

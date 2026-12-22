@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
 import { getSocket } from "@/lib/socket";
@@ -26,6 +26,14 @@ import { stageSpot } from "@/components/lobby/stage";
 import { useLobbyController, type Zone } from "@/components/lobby/useLobbyController";
 import NoDuplicates from "@/components/modes/NoDuplicates";
 import ThirtySeconds from "@/components/modes/ThirtySeconds";
+import SoundToggle from "@/components/ui/SoundToggle";
+import { play } from "@/lib/sound";
+
+/** Picture and accent for each game on the picker. */
+const MODE_LOOK: Record<string, { icon: string; className: string }> = {
+  "no-duplicates": { icon: "🙅", className: "btn-team-b" },
+  "thirty-seconds": { icon: "⏱️", className: "btn-team-a" },
+};
 
 // Three.js is browser-only; load it after hydration.
 const LobbyScene = dynamic(() => import("@/components/lobby/LobbyScene"), { ssr: false });
@@ -72,7 +80,8 @@ function noDuplicatesStage(players: PlayerPublic[], view: NoDuplicatesView): Map
       out.set(p.playerId, {
         ...base,
         pose: locked ? "idle" : "thinking",
-        bubble: locked ? "✓" : "💭",
+        // Only a tick: a bubble on everyone would hide the rows behind.
+        bubble: locked ? "✓" : null,
         tone: locked ? "good" : "neutral",
       });
     } else if (view.stage === "judging") {
@@ -166,6 +175,31 @@ export default function RoomPage() {
   const inLobby = room?.phase === "LOBBY";
   const view = room?.phase === "MODE_ACTIVE" || room?.phase === "PODIUM" ? game : null;
 
+  // Short messages clear themselves.
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 2500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  // Sounds for things other players do in the lounge. The first snapshot is silent.
+  const seenRoom = useRef<RoomState | null>(null);
+  useEffect(() => {
+    const before = seenRoom.current;
+    seenRoom.current = room;
+    if (!before || !room) return;
+    if (room.phase !== before.phase) {
+      if (room.phase === "MODE_SELECT") play("whoosh");
+      if (room.phase === "MODE_ACTIVE") play("go");
+      return;
+    }
+    if (room.phase !== "LOBBY") return;
+    const readyNow = room.players.filter((p) => p.ready).length;
+    const readyBefore = before.players.filter((p) => p.ready).length;
+    if (room.players.length > before.players.length) play("join");
+    else if (readyNow > readyBefore) play("ready");
+  }, [room]);
+
   const onZoneChange = useCallback((next: Zone) => {
     setZone(next);
     if (next !== "wardrobe") setWardrobeOpen(false);
@@ -182,6 +216,7 @@ export default function RoomPage() {
   }, []);
 
   const interact = useCallback((): void => {
+    play("tap");
     if (zone === "wardrobe") setWardrobeOpen((open) => !open);
     else if (zone === "ready") {
       // The same big button starts the game for the leader and readies everyone else.
@@ -221,17 +256,44 @@ export default function RoomPage() {
     getSocket().emit("player:equip", equipped);
   }
 
+  /** The clipboard API only exists on https and localhost; phones on the LAN use plain http. */
+  function copyCode(text: string): void {
+    const done = (): void => setNotice(`Code ${text} copied!`);
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done, () => setNotice(`Room code: ${text}`));
+      return;
+    }
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    if (ok) done();
+    else setNotice(`Room code: ${text}`);
+  }
+
   function leave(): void {
+    // Leaving is for good: a running game does not let anyone back in.
+    if (room?.phase === "MODE_ACTIVE" && !window.confirm("Leave this game? You can't rejoin until it ends.")) return;
     getSocket().emit("room:leave");
     router.push("/");
   }
 
   if (error === "ROOM_NOT_FOUND" || error === "ROOM_FULL" || error === "BAD_PHASE") {
     return (
-      <main className="mx-auto flex w-full max-w-sm flex-1 flex-col items-center justify-center gap-4 p-6">
-        <p>{error === "ROOM_NOT_FOUND" ? `Room ${code} doesn't exist.` : "Can't join this room."}</p>
-        <button className="rounded-lg bg-indigo-600 px-4 py-3 text-white" onClick={() => router.push("/")}>
-          Back
+      <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-1 flex-col items-center justify-center gap-5 p-6 text-center">
+        <p className="anim-bob text-6xl" aria-hidden>
+          🚪
+        </p>
+        <p className="title-pop text-3xl text-ember">
+          {error === "ROOM_NOT_FOUND" ? `Room ${code} doesn't exist` : error === "ROOM_FULL" ? "This room is full" : "This game already started"}
+        </p>
+        <button className="btn btn-lg" onClick={() => router.push("/")}>
+          Back home
         </button>
       </main>
     );
@@ -239,61 +301,89 @@ export default function RoomPage() {
 
   if (!room) {
     return (
-      <main className="flex flex-1 items-center justify-center p-6">
-        <p>{error === "OFFLINE" ? "Can't reach the game server..." : "Joining..."}</p>
+      <main className="flex min-h-dvh flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+        <p className="anim-bob text-6xl" aria-hidden>
+          🛋️
+        </p>
+        <p className="title-pop text-2xl text-ember">
+          {error === "OFFLINE" ? "Can't reach the game server..." : `Joining ${code}...`}
+        </p>
       </main>
     );
   }
 
   const guests = room.players.filter((p) => !p.isLeader);
   const readyCount = guests.filter((p) => p.ready).length;
+  const allReady = readyCount === guests.length;
   const actionLabel =
-    zone === "wardrobe" ? "👕 Change outfit" : isLeader ? "▶ Start game" : myReady ? "✖ Unready" : "✔ Ready up";
-  const sceneHeight = inLobby ? "h-[62vh] min-h-[360px]" : "h-[46vh] min-h-[280px]";
+    zone === "wardrobe" ? "👕 Outfit" : isLeader ? "▶ Start!" : myReady ? "✖ Not ready" : "✔ Ready!";
 
   return (
-    <main className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-3 p-4">
-      <header className="flex items-center justify-between gap-3 rounded-xl border border-neutral-600 px-3 py-2">
-        <div>
-          <p className="text-xs opacity-70">Room code</p>
-          <h1 className="text-2xl font-bold tracking-widest">{room.code}</h1>
-        </div>
+    <main className="relative flex h-dvh w-full flex-col overflow-hidden">
+      <header className="z-30 flex items-center gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
+        <button
+          className="chip shrink-0 bg-night-2/80 text-base"
+          onClick={() => copyCode(room.code)}
+          aria-label={`Room code ${room.code}. Tap to copy.`}
+        >
+          <span className="text-xs text-muted">#</span>
+          <span className="tracking-[0.2em] text-ember">{room.code}</span>
+        </button>
         {inLobby && (
-          <p className="text-center text-sm">
-            {readyCount}/{guests.length} ready
-          </p>
+          <span className={`chip whitespace-nowrap ${allReady && guests.length > 0 ? "border-leaf/60 text-leaf" : ""}`}>
+            ✓ {readyCount}/{guests.length}
+          </span>
         )}
-        {inLobby && isLeader ? (
-          <button className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white" onClick={openModeSelect}>
-            Start
+        <span className="flex-1" />
+        <SoundToggle />
+        {inLobby && isLeader && (
+          <button className="btn btn-leaf h-11 !px-3 text-sm" onClick={openModeSelect}>
+            ▶ Start
           </button>
-        ) : !inLobby && isLeader && room.phase !== "PODIUM" ? (
-          <button className="rounded-lg border border-neutral-500 px-3 py-2 text-sm" onClick={backToLobby}>
-            {room.phase === "MODE_SELECT" ? "Back" : "End game"}
+        )}
+        {isLeader && !inLobby && room.phase !== "PODIUM" ? (
+          <button className="btn btn-ghost h-11 !px-3 text-sm" onClick={backToLobby}>
+            {room.phase === "MODE_SELECT" ? "Back" : "End"}
           </button>
         ) : (
-          <span className="text-xs opacity-70">{isLeader ? "Leader" : ""}</span>
+          <button className="btn btn-ghost h-11 w-11 !p-0 text-lg" onClick={leave} aria-label="Leave room">
+            🚪
+          </button>
         )}
       </header>
-      {notice && <p className="text-center text-sm text-amber-500">{notice}</p>}
-      {error === "OFFLINE" && <p className="text-center text-sm text-amber-500">Reconnecting...</p>}
+
+      {(notice || error === "OFFLINE") && (
+        <p
+          key={notice ?? "offline"}
+          className="anim-pop absolute inset-x-0 top-16 z-40 mx-auto w-fit max-w-[90%] rounded-full bg-night-2/90 px-4 py-1.5 text-center text-sm font-bold text-ember shadow-lg"
+          role="status"
+        >
+          {error === "OFFLINE" ? "Reconnecting..." : notice}
+        </p>
+      )}
 
       {room.phase === "MODE_SELECT" && (
-        <section className="flex flex-col gap-2">
-          <p className="text-center text-sm opacity-70">
-            {isLeader ? "Tap a game to start" : "The leader is picking a game..."}
-          </p>
-          {room.availableModes.map((mode) => (
-            <button
-              key={mode.id}
-              disabled={!isLeader}
-              onClick={() => startGame(mode.id)}
-              className="rounded-lg border border-indigo-500 bg-indigo-500/15 px-3 py-3 text-left disabled:opacity-70"
-            >
-              <span className="block font-semibold">{mode.name}</span>
-              <span className="block text-sm opacity-70">{mode.description}</span>
-            </button>
-          ))}
+        <section className="card anim-rise z-20 mx-3 flex flex-col gap-3 p-4">
+          <h2 className="title-pop text-center text-3xl text-ember">Pick a game</h2>
+          {!isLeader && <p className="text-center text-sm text-muted">The leader is choosing...</p>}
+          {room.availableModes.map((mode, i) => {
+            const look = MODE_LOOK[mode.id] ?? { icon: "🎲", className: "" };
+            return (
+              <button
+                key={mode.id}
+                disabled={!isLeader}
+                onClick={() => startGame(mode.id)}
+                className={`btn anim-pop w-full !justify-start gap-3 !p-3 text-left ${look.className}`}
+                style={{ animationDelay: `${i * 90}ms` }}
+              >
+                <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-black/15 text-3xl">{look.icon}</span>
+                <span className="min-w-0">
+                  <span className="block text-xl">{mode.name}</span>
+                  <span className="block text-sm font-semibold opacity-80">{mode.description}</span>
+                </span>
+              </button>
+            );
+          })}
         </section>
       )}
 
@@ -321,8 +411,9 @@ export default function RoomPage() {
         />
       )}
 
+      {/* The lounge fills whatever space the panels leave, so the camera frames everyone in view. */}
       {playerId && profile && (
-        <div className={`relative overflow-hidden rounded-xl bg-neutral-800 ${sceneHeight}`}>
+        <div className={`relative min-h-[180px] flex-1 ${inLobby ? "-mt-16" : ""}`}>
           <LobbyScene
             players={room.players}
             playerId={playerId}
@@ -332,15 +423,23 @@ export default function RoomPage() {
               playing: view !== null,
               zone: inLobby ? zone : null,
               // For the leader the button turns green once everyone else is ready.
-              ready: isLeader ? readyCount === guests.length : myReady,
+              ready: isLeader ? allReady : myReady,
               readyLabel: inLobby ? `${readyCount}/${guests.length} ready` : "",
               onUse: inLobby ? interact : () => undefined,
             }}
           />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-night/70 to-transparent" />
+          {inLobby && !zone && !wardrobeOpen && (
+            <p className="anim-rise pointer-events-none absolute inset-x-0 top-16 z-10 mx-auto w-fit rounded-full bg-night-2/80 px-4 py-1.5 text-center text-sm font-bold text-cream/90">
+              {isLeader ? "Walk to the glowing table to start" : "Walk to the glowing table to get ready"}
+            </p>
+          )}
           {inLobby && <Joystick onChange={controller.setJoystick} />}
           {inLobby && zone && !wardrobeOpen && (
             <button
-              className="absolute bottom-8 right-4 z-10 animate-pulse rounded-full border-4 border-white/70 bg-amber-400 px-6 py-5 text-lg font-bold text-neutral-900 shadow-xl active:scale-95"
+              className={`btn btn-lg anim-pop anim-glow absolute right-4 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-20 h-24 w-24 !rounded-full !p-0 text-center text-base ${
+                zone === "ready" && !isLeader && myReady ? "btn-rug" : zone === "ready" ? "btn-leaf" : ""
+              }`}
               onClick={interact}
             >
               {actionLabel}
@@ -351,28 +450,6 @@ export default function RoomPage() {
           )}
         </div>
       )}
-
-      {inLobby && (
-        <ul className="flex flex-col gap-2">
-          {room.players.map((p) => (
-            <li
-              key={p.playerId}
-              className="flex items-center justify-between rounded-lg border border-neutral-500 px-3 py-2"
-            >
-              <span className={p.connected ? "" : "opacity-50"}>
-                {p.nickname}
-                {p.playerId === playerId ? " (you)" : ""}
-                {p.isLeader ? " 👑" : ""}
-              </span>
-              <span className="text-sm">{!p.connected ? "offline" : p.ready ? "ready" : "not ready"}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <button className="mt-auto text-sm underline opacity-70" onClick={leave}>
-        Leave room
-      </button>
     </main>
   );
 }

@@ -11,10 +11,14 @@ import type { LobbyController } from "./useLobbyController";
 /** Fixed-angle orthographic camera that follows the local player, stopping near the walls. */
 function CameraRig({ controller, stageCount }: { controller: LobbyController; stageCount: number }) {
   useFrame(({ camera, size }) => {
-    let zoom = Math.max(size.width / 16, size.height / 12);
+    // Tall phone screens see a lot of floor, so zoom until the view fits inside the room.
+    let zoom = Math.max(size.width / 16, size.height / 11);
+    const halfX = size.width / zoom / 2;
+    // The camera looks down at about 53 degrees, so the floor it sees is deeper than the screen is tall.
+    const halfZ = size.height / zoom / 2 / 0.8;
     const me = controller.myPosRef.current;
-    let x = clamp(me.x, -ROOM_HALF_WIDTH + 4, ROOM_HALF_WIDTH - 4);
-    let z = clamp(me.y, -ROOM_HALF_HEIGHT + 3, ROOM_HALF_HEIGHT - 3);
+    let x = clamp(me.x, -ROOM_HALF_WIDTH + halfX, Math.max(-ROOM_HALF_WIDTH + halfX, ROOM_HALF_WIDTH - halfX));
+    let z = clamp(me.y, -ROOM_HALF_HEIGHT + 3, Math.max(-ROOM_HALF_HEIGHT + 3, ROOM_HALF_HEIGHT - halfZ + 0.4));
     if (stageCount > 0) {
       // During a game, frame the whole line-up including its speech bubbles.
       const rows = Math.ceil(stageCount / PER_ROW);
@@ -22,6 +26,8 @@ function CameraRig({ controller, stageCount }: { controller: LobbyController; st
       x = 0;
       z = STAGE_Y + ((rows - 1) * ROW_GAP) / 2 - 1.2;
       zoom = Math.min(size.width / (columns * SPOT_GAP + 0.6), size.height / (rows * ROW_GAP * 0.8 + 3.6));
+      // Never look past the front of the room.
+      z = Math.min(z, ROOM_HALF_HEIGHT - size.height / zoom / 2 / 0.8 + 0.4);
     }
     camera.position.set(x, 12, z + 9);
     camera.lookAt(x, 0, z);

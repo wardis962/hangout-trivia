@@ -155,7 +155,7 @@ function ReadyButton({
       </mesh>
       {label && (
         <Html center position={[0, 2, 0]} style={{ pointerEvents: "none" }} zIndexRange={[5, 0]}>
-          <span className="whitespace-nowrap rounded-full bg-black/70 px-2 py-0.5 text-xs font-bold text-white">
+          <span className="whitespace-nowrap rounded-full bg-night/80 px-2.5 py-0.5 text-sm font-extrabold text-ember">
             {label}
           </span>
         </Html>
@@ -301,7 +301,7 @@ function Station({ rect, color, label }: { rect: Rect; color: string; label: str
     <group>
       <Flat rect={rect} color={color} y={0.02} />
       <Html center position={[rect.x, 0.1, rect.y]} style={{ pointerEvents: "none" }} zIndexRange={[5, 0]}>
-        <span className="whitespace-nowrap text-xs font-bold text-white drop-shadow">{label}</span>
+        <span className="title-pop whitespace-nowrap text-sm text-cream">{label}</span>
       </Html>
     </group>
   );
