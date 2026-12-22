@@ -11,21 +11,59 @@ import {
   subscribeProfile,
 } from "@/lib/profile";
 import type { Equipped } from "@/shared/cosmetics";
-import type { GameView, PlayerPublic, RoomError, RoomState } from "@/shared/types";
+import type {
+  GameView,
+  NoDuplicatesView,
+  PlayerPublic,
+  RoomError,
+  RoomState,
+  ThirtySecondsView,
+} from "@/shared/types";
 import type { Performance } from "@/components/lobby/Avatar";
 import Joystick from "@/components/lobby/Joystick";
 import WardrobeDrawer from "@/components/lobby/WardrobeDrawer";
 import { stageSpot } from "@/components/lobby/stage";
 import { useLobbyController, type Zone } from "@/components/lobby/useLobbyController";
 import NoDuplicates from "@/components/modes/NoDuplicates";
+import ThirtySeconds from "@/components/modes/ThirtySeconds";
 
 // Three.js is browser-only; load it after hydration.
 const LobbyScene = dynamic(() => import("@/components/lobby/LobbyScene"), { ssr: false });
 
 /** Turns the game view into what each character does on stage. */
 function performancesFor(players: PlayerPublic[], view: GameView | null): Map<string, Performance> {
+  if (!view) return new Map();
+  return view.modeId === "thirty-seconds" ? thirtySecondsStage(players, view) : noDuplicatesStage(players, view);
+}
+
+function thirtySecondsStage(players: PlayerPublic[], view: ThirtySecondsView): Map<string, Performance> {
   const out = new Map<string, Performance>();
-  if (!view) return out;
+  const winner = view.stage === "results" ? view.matchWinner : view.stage === "roundEnd" ? view.roundWinner : null;
+  players.forEach((p, i) => {
+    const said = view.last?.playerId === p.playerId ? view.last : null;
+    const act: Performance = { spot: stageSpot(i, players.length), pose: "idle", bubble: null, tone: "neutral" };
+    if (winner) {
+      const won = view.teams[winner].includes(p.playerId);
+      act.pose = won ? "cheer" : "slump";
+      act.bubble = won ? "🏆" : null;
+      act.tone = "good";
+    } else if (view.stage === "turn" && view.activeId === p.playerId) {
+      act.pose = "thinking";
+      act.bubble = view.rejected ? `${view.rejected.text}?` : "💭";
+      act.tone = view.rejected ? "bad" : "neutral";
+    } else if (said && view.stage !== "teams") {
+      const good = said.kind === "accepted";
+      act.pose = good ? "idle" : "slump";
+      act.bubble = said.kind === "timeout" ? "⏰" : said.answer;
+      act.tone = good ? "good" : "bad";
+    }
+    out.set(p.playerId, act);
+  });
+  return out;
+}
+
+function noDuplicatesStage(players: PlayerPublic[], view: NoDuplicatesView): Map<string, Performance> {
+  const out = new Map<string, Performance>();
   const best = view.scores[0]?.score ?? 0;
   players.forEach((p, i) => {
     const base = { spot: stageSpot(i, players.length), pose: "idle", bubble: null, tone: "neutral" } as const;
@@ -259,7 +297,19 @@ export default function RoomPage() {
         </section>
       )}
 
-      {view && playerId && (
+      {view?.modeId === "thirty-seconds" && playerId && (
+        <ThirtySeconds
+          view={view}
+          players={room.players}
+          playerId={playerId}
+          isLeader={isLeader}
+          onSubmit={(text) => getSocket().emit("mode:answer", { text }, () => undefined)}
+          onTeam={(action) => getSocket().emit("mode:team", action, () => undefined)}
+          onBackToLobby={backToLobby}
+        />
+      )}
+
+      {view?.modeId === "no-duplicates" && playerId && (
         <NoDuplicates
           view={view}
           players={room.players}

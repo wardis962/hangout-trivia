@@ -85,7 +85,48 @@ export interface NoDuplicatesView {
   scores: { playerId: string; score: number }[];
 }
 
-export type GameView = NoDuplicatesView;
+export type TeamId = "A" | "B";
+
+/** Anyone can join a side. Only the leader can randomize or start. */
+export type TeamAction = { kind: "join"; team: TeamId } | { kind: "randomize" } | { kind: "start" };
+
+/** How a turn ended. "repeat" and "timeout" are strikes. */
+export interface TurnEvent {
+  kind: "accepted" | "repeat" | "timeout";
+  playerId: string;
+  /** Corrected spelling of the answer, empty for a timeout. */
+  answer: string;
+}
+
+export interface ThirtySecondsView {
+  modeId: "thirty-seconds";
+  stage: "teams" | "intro" | "turn" | "paused" | "roundEnd" | "results";
+  round: number;
+  /** Changes with every turn. */
+  turn: number;
+  /** Empty while teams are being picked. */
+  prompt: string;
+  msLeft: number;
+  teams: Record<TeamId, string[]>;
+  strikes: Record<TeamId, number>;
+  maxStrikes: number;
+  wins: Record<TeamId, number>;
+  roundsToWin: number;
+  activeTeam: TeamId;
+  activeId: string | null;
+  nextId: string | null;
+  last: TurnEvent | null;
+  /** The active player's latest answer that was not on the list. */
+  rejected: { text: string; count: number } | null;
+  /** Null after a tied round. */
+  roundWinner: TeamId | null;
+  matchWinner: TeamId | null;
+  canManage: boolean;
+  canStart: boolean;
+  scores: { playerId: string; score: number }[];
+}
+
+export type GameView = NoDuplicatesView | ThirtySecondsView;
 
 export const ANSWER_MAX_LENGTH = 40;
 
@@ -141,6 +182,7 @@ export interface ClientToServerEvents {
   "leader:backToLobby": (ack: (result: Ack<null>) => void) => void;
   "mode:answer": (payload: { text: string }, ack: (result: Ack<null>) => void) => void;
   "mode:judge": (payload: JudgeAction, ack: (result: Ack<null>) => void) => void;
+  "mode:team": (payload: TeamAction, ack: (result: Ack<null>) => void) => void;
 }
 
 export interface ServerToClientEvents {

@@ -1,5 +1,6 @@
 import type { GameModeInfo } from "../../shared/types";
 import { noDuplicates } from "./noDuplicates";
+import { thirtySeconds } from "./thirtySeconds";
 import type { GameModeHandler } from "./types";
 
 const modes = new Map<string, GameModeHandler>();
@@ -20,3 +21,4 @@ export function listModeInfo(): GameModeInfo[] {
 }
 
 registerMode(noDuplicates);
+registerMode(thirtySeconds);

@@ -7,16 +7,7 @@ import {
   type NoDuplicatesView,
   type PlayerPublic,
 } from "@/shared/types";
-
-/** Shrinking bar. Keyed by round and stage, so the duration is captured once per countdown. */
-function TimerBar({ msLeft }: { msLeft: number }) {
-  const [duration] = useState(msLeft);
-  return (
-    <div className="h-2 overflow-hidden rounded-full bg-white/15">
-      <div className="timer-bar h-full bg-amber-400" style={{ animationDuration: `${duration}ms` }} />
-    </div>
-  );
-}
+import TimerBar from "./TimerBar";
 
 function AnswerForm({ locked, onSubmit }: { locked: string | null; onSubmit: (text: string) => void }) {
   const [text, setText] = useState("");

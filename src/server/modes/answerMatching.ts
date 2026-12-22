@@ -34,13 +34,41 @@ export function withinOneEdit(a: string, b: string): boolean {
   return edits + (a.length - i) + (b.length - j) <= 1;
 }
 
+/** Number of single-letter inserts, deletes and substitutions between two strings. */
+function editDistance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    row = next;
+  }
+  return row[b.length];
+}
+
 const FUZZY_MIN_LENGTH = 5;
+const TWO_TYPOS_MIN_LENGTH = 8;
+
+/** Similar lengths only, so that "Australia" is never read as a misspelt "Austria". */
+function withinTwoTypos(a: string, b: string): boolean {
+  return (
+    Math.min(a.length, b.length) >= TWO_TYPOS_MIN_LENGTH &&
+    Math.abs(a.length - b.length) <= 1 &&
+    editDistance(a, b) <= 2
+  );
+}
 
 /**
  * @param entries each is "Canonical|alias|alias".
+ * @param options.forgiveLongWords allows two typos in words of 8 or more letters.
  * @returns the canonical answer, or null if the text is not on the list.
  */
-export function matchAnswer(text: string, entries: readonly string[]): string | null {
+export function matchAnswer(
+  text: string,
+  entries: readonly string[],
+  options: { forgiveLongWords?: boolean } = {},
+): string | null {
   const wanted = normalize(text);
   if (!wanted) return null;
   const list = entries.map((entry) => {
@@ -56,5 +84,8 @@ export function matchAnswer(text: string, entries: readonly string[]): string | 
     e.names.some((n) => n.length >= FUZZY_MIN_LENGTH && withinOneEdit(n, wanted)),
   );
   // A typo that could mean two different answers is not guessed.
-  return close.length === 1 ? close[0].canonical : null;
+  if (close.length > 0) return close.length === 1 ? close[0].canonical : null;
+  if (!options.forgiveLongWords) return null;
+  const loose = list.filter((e) => e.names.some((n) => withinTwoTypos(n, wanted)));
+  return loose.length === 1 ? loose[0].canonical : null;
 }

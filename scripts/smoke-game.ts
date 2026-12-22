@@ -7,7 +7,7 @@ import { noDuplicates } from "../src/server/modes/noDuplicates";
 import type {
   Ack,
   ClientToServerEvents,
-  GameView,
+  NoDuplicatesView,
   PlayerPublic,
   RoomCode,
   ServerToClientEvents,
@@ -40,9 +40,11 @@ function call<T>(run: (cb: (r: Ack<T>) => void) => void): Promise<Ack<T>> {
 
 /** Records every view so a test can never miss one that arrived early. */
 function watch(socket: Client) {
-  const seen: GameView[] = [];
-  socket.on("mode:state", (v) => seen.push(v));
-  return async (predicate: (v: GameView) => boolean): Promise<GameView> => {
+  const seen: NoDuplicatesView[] = [];
+  socket.on("mode:state", (v) => {
+    if (v.modeId === "no-duplicates") seen.push(v);
+  });
+  return async (predicate: (v: NoDuplicatesView) => boolean): Promise<NoDuplicatesView> => {
     for (let i = 0; i < 200; i++) {
       const found = seen.find(predicate);
       if (found) return found;
@@ -50,6 +52,12 @@ function watch(socket: Client) {
     }
     throw new Error("timed out waiting for a game view");
   };
+}
+
+function leaderView(state: Parameters<typeof noDuplicates.getView>[0], now: number): NoDuplicatesView {
+  const view = noDuplicates.getView(state, "L", now);
+  if (view.modeId !== "no-duplicates") throw new Error("wrong view");
+  return view;
 }
 
 async function main(): Promise<void> {
@@ -78,18 +86,18 @@ async function main(): Promise<void> {
   check("closed question with only listed answers skips judging", skipped.stage === "reveal");
   const flagged = round(fruit, { L: "apple", P: "Banana", Q: "pizza" });
   check("an unlisted answer on a closed question needs a ruling", flagged.stage === "judging");
-  check("and starts rejected", noDuplicates.getView(flagged, "L", LATE).judge.find((e) => e.playerId === "Q")?.rejected === true);
+  check("and starts rejected", leaderView(flagged, LATE).judge.find((e) => e.playerId === "Q")?.rejected === true);
   const open = round({ prompt: "Name something round" }, { L: "ball", P: "Moon", Q: "coin" });
   check("open question always goes to judging", open.stage === "judging");
-  check("and starts accepted", noDuplicates.getView(open, "L", LATE).judge.every((e) => !e.rejected));
+  check("and starts accepted", leaderView(open, LATE).judge.every((e) => !e.rejected));
   const alone = round({ prompt: "Name something round" }, { L: "ball" });
   check("nothing to judge if only the leader answered", alone.stage === "reveal");
   const gone = noDuplicates.tick(flagged, LATE + 1, new Set(["P", "Q"]));
   check("no leader connected: defaults stand", gone.stage === "reveal");
   const included = noDuplicates.handleAction(flagged, "L", { kind: "toggle", playerId: "Q" }, LATE + 1);
-  check("leader includes an unlisted answer", noDuplicates.getView(included, "L", LATE + 1).judge.find((e) => e.playerId === "Q")?.rejected === false);
+  check("leader includes an unlisted answer", leaderView(included, LATE + 1).judge.find((e) => e.playerId === "Q")?.rejected === false);
   check("a player cannot judge", noDuplicates.handleAction(flagged, "P", { kind: "toggle", playerId: "Q" }, LATE + 1) === flagged);
-  check("judging gets 60s by default", noDuplicates.getView(flagged, "L", LATE).msLeft === 60_000);
+  check("judging gets 60s by default", leaderView(flagged, LATE).msLeft === 60_000);
 
   console.log("full game");
   const a = await connect();
