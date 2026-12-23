@@ -65,7 +65,7 @@ function ruleChecks(): void {
     ({ playerId: id, nickname: id, isLeader: id === "a", ready: true, connected: true, x: 0, y: 0, equipped: DEFAULT_EQUIPPED });
   const everyone = new Set(["a", "b", "c", "d"]);
   const act = thirtySeconds.handleAction.bind(thirtySeconds);
-  const tick = thirtySeconds.tick.bind(thirtySeconds);
+  const tick = (s: typeof fresh, now: number, online: ReadonlySet<string>): typeof fresh => thirtySeconds.tick(s, now, online, new Map());
 
   const fresh = thirtySeconds.init(["a", "b", "c", "d"].map(player), {}, 0);
   check("the prompt stays secret while picking teams", look(fresh).prompt === "");

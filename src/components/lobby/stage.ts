@@ -1,3 +1,8 @@
+/** Run For It!: seconds the wrong floors shake before they break. */
+export const DROP_BREAK_AT = 0.7;
+/** And how long a character hangs in the air, legs running, before it notices. */
+export const FALL_HANG = 0.5;
+
 // Line-up used while a game is on. Kept free of three.js imports.
 export const PER_ROW = 4;
 export const SPOT_GAP = 2.2;

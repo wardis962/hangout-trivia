@@ -17,8 +17,10 @@ import {
   isValidEquipped,
   type Equipped,
 } from "../shared/cosmetics";
+import { clampToArena } from "../shared/arena";
 import { MAX_SERVER_SPEED, SPAWN_POINT, clampToRoom, moveWithCollision } from "../shared/lobby";
 import { getMode, listModeInfo } from "./modes/registry";
+import { markSeen, seenBy } from "./questionHistory";
 
 interface Player {
   playerId: string;
@@ -74,10 +76,14 @@ function isPlayerId(raw: unknown): raw is string {
   return typeof raw === "string" && raw.length >= 8 && raw.length <= 64;
 }
 
-function newPlayer(playerId: string, nickname: string, socketId: string): Player {
-  // Spawn near the same point with a small spread so avatars do not stack.
+/** Near the same point with a small spread, so avatars do not stack. */
+function lobbySpawn(): { x: number; y: number } {
   const spread = () => (Math.random() - 0.5) * 2;
-  const spawn = clampToRoom(SPAWN_POINT.x + spread(), SPAWN_POINT.y + spread() * 0.5);
+  return clampToRoom(SPAWN_POINT.x + spread(), SPAWN_POINT.y + spread() * 0.5);
+}
+
+function newPlayer(playerId: string, nickname: string, socketId: string): Player {
+  const spawn = lobbySpawn();
   return {
     playerId,
     nickname,
@@ -266,19 +272,22 @@ export function selectMode(
 export function movePlayer(code: RoomCode, playerId: string, x: unknown, y: unknown, now: number): void {
   const room = rooms.get(code);
   const player = room?.players.get(playerId);
-  if (!room || !player || room.phase !== "LOBBY") return;
+  if (!room || !player) return;
+  const arena = room.phase === "MODE_ACTIVE" && room.game ? getMode(room.game.modeId)?.arena : undefined;
+  if (arena ? !arena.canMove(room.game?.state, now) : room.phase !== "LOBBY") return;
   if (typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y)) return;
 
   // Anti-teleport: cap how far a player can travel since their last accepted move.
   const dt = Math.min(Math.max(now - player.lastMoveAt, 0), 250) / 1000;
   player.lastMoveAt = now;
   const maxStep = MAX_SERVER_SPEED * Math.max(dt, 0.05);
-  const target = clampToRoom(x, y);
+  const target = arena ? clampToArena(x, y) : clampToRoom(x, y);
   const dx = target.x - player.x;
   const dy = target.y - player.y;
   const dist = Math.hypot(dx, dy);
   const scale = dist > maxStep ? maxStep / dist : 1;
-  const next = moveWithCollision(player, { x: player.x + dx * scale, y: player.y + dy * scale });
+  const step = { x: player.x + dx * scale, y: player.y + dy * scale };
+  const next = arena ? clampToArena(step.x, step.y) : moveWithCollision(player, step);
   if (next.x === player.x && next.y === player.y) return;
   player.x = next.x;
   player.y = next.y;
@@ -329,9 +338,31 @@ export function startMode(code: RoomCode | null, playerId: string | null, now: n
   const mode = room.selectedModeId ? getMode(room.selectedModeId) : undefined;
   if (!mode) return fail("UNKNOWN_MODE");
   const connected = toRoomState(room).players.filter((p) => p.connected);
-  room.game = { modeId: mode.info.id, state: mode.init(connected, {}, now) };
+  room.game = { modeId: mode.info.id, state: mode.init(connected, {}, now, connected.map((p) => seenBy(p.playerId))) };
   room.phase = "MODE_ACTIVE";
+  rememberQuestion(room, null, now);
+  applyPlacements(room);
   return result;
+}
+
+/** Notes a question for everyone online as soon as it is shown, so ones a match never reached stay fresh. */
+function rememberQuestion(room: Room, before: string | null, now: number): void {
+  if (!room.game) return;
+  const question = getMode(room.game.modeId)?.currentQuestion?.(room.game.state);
+  if (question === undefined || question === before) return;
+  markSeen(Array.from(room.players.values()).filter((p) => p.connected).map((p) => p.playerId), question, now);
+}
+
+/** Puts players where an arena mode wants them. */
+function applyPlacements(room: Room): void {
+  if (!room.game) return;
+  for (const spot of getMode(room.game.modeId)?.arena?.placements(room.game.state) ?? []) {
+    const player = room.players.get(spot.playerId);
+    if (!player) continue;
+    player.x = spot.x;
+    player.y = spot.y;
+    room.positionsDirty = true;
+  }
 }
 
 export function backToLobby(code: RoomCode | null, playerId: string | null): RoomResult {
@@ -339,6 +370,11 @@ export function backToLobby(code: RoomCode | null, playerId: string | null): Roo
   if (!result.ok) return result;
   const { room } = result.data;
   if (room.phase === "LOBBY") return fail("BAD_PHASE");
+  // Coming back from the arena, people could otherwise end up inside the furniture.
+  if (room.game && getMode(room.game.modeId)?.arena) {
+    for (const player of room.players.values()) Object.assign(player, lobbySpawn());
+    room.positionsDirty = true;
+  }
   room.phase = "LOBBY";
   room.game = null;
   room.selectedModeId = null;
@@ -369,9 +405,12 @@ export function tickGames(now: number): { code: RoomCode; phaseChanged: boolean 
       Array.from(room.players.values()).filter((p) => p.connected).map((p) => p.playerId),
     );
     if (connected.size === 0) continue; // pause while everyone is away
-    const next = mode.tick(room.game.state, now, connected);
+    const next = mode.tick(room.game.state, now, connected, room.players);
     if (next === room.game.state) continue;
+    const before = mode.currentQuestion?.(room.game.state) ?? null;
     room.game.state = next;
+    rememberQuestion(room, before, now);
+    applyPlacements(room);
     const phaseChanged = mode.isComplete(next);
     if (phaseChanged) room.phase = "PODIUM";
     changed.push({ code: room.code, phaseChanged });

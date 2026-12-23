@@ -81,7 +81,7 @@ async function main(): Promise<void> {
     let st = noDuplicates.init(players, {}, 0);
     st = { ...st, questions: [question] };
     for (const [id, text] of Object.entries(said)) st = noDuplicates.handleAction(st, id, text, 1);
-    return noDuplicates.tick(st, LATE, everyone);
+    return noDuplicates.tick(st, LATE, everyone, new Map());
   };
   const skipped = round(fruit, { L: "apple", P: "Banana", Q: "cherry" });
   check("closed question with only listed answers skips judging", skipped.stage === "reveal");
@@ -93,7 +93,7 @@ async function main(): Promise<void> {
   check("and starts accepted", leaderView(open, LATE).judge.every((e) => !e.rejected));
   const alone = round({ prompt: "Name something round" }, { L: "ball" });
   check("nothing to judge if only the leader answered", alone.stage === "reveal");
-  const gone = noDuplicates.tick(flagged, LATE + 1, new Set(["P", "Q"]));
+  const gone = noDuplicates.tick(flagged, LATE + 1, new Set(["P", "Q"]), new Map());
   check("no leader connected: defaults stand", gone.stage === "reveal");
   const included = noDuplicates.handleAction(flagged, "L", { kind: "toggle", playerId: "Q" }, LATE + 1);
   check("leader includes an unlisted answer", leaderView(included, LATE + 1).judge.find((e) => e.playerId === "Q")?.rejected === false);

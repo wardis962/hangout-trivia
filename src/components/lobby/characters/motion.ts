@@ -1,7 +1,8 @@
 import type { RefObject } from "react";
 import type { Group } from "three";
 
-export type Pose = "idle" | "thinking" | "cheer" | "slump";
+/** panic: the floor is gone, and the legs have not noticed yet. */
+export type Pose = "idle" | "thinking" | "cheer" | "slump" | "panic";
 
 /** What a character is doing right now. Written every frame by its owner, read by the model. */
 export interface Motion {
@@ -41,6 +42,9 @@ export function moveBody(g: Group, m: Motion, t: number, dt: number, squish = 0.
     stretch = 0.86 + Math.sin(t * 1.6) * 0.01;
   } else if (pose === "thinking") {
     tilt = Math.sin(t * 2.5) * 0.1;
+  } else if (pose === "panic") {
+    tilt = Math.sin(t * 38) * 0.09;
+    stretch = 1.12 + Math.sin(t * 30) * 0.05;
   }
   g.position.y = ease(g.position.y, y, dt, 30);
   g.rotation.z = ease(g.rotation.z, tilt, dt, 20);

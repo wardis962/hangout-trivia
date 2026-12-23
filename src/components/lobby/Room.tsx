@@ -2,9 +2,9 @@
 
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Html } from "@react-three/drei";
 import { AdditiveBlending } from "three";
 import { FURNITURE, WARDROBE_ZONE, type FurnitureKind } from "@/shared/lobby";
+import Label from "./Label";
 import { addFurniture } from "./room/furniture";
 import { Kit, contactShadows, glowDiscs } from "./room/kit";
 import { Fire, ReadyButton, WardrobeDoors } from "./room/moving";
@@ -84,10 +84,9 @@ export default function Room(stations: RoomProps) {
           onUse={stations.onUse}
         />
       </group>
-      {/* Emptied rather than removed: removing an Html label can make React throw. */}
-      <Html center position={[WARDROBE_ZONE.x, 0.1, WARDROBE_ZONE.y]} style={{ pointerEvents: "none" }} zIndexRange={[5, 0]}>
+      <Label position={[WARDROBE_ZONE.x, 0.1, WARDROBE_ZONE.y]}>
         <span className="title-pop whitespace-nowrap text-sm text-cream">{stations.playing ? "" : "Wardrobe"}</span>
-      </Html>
+      </Label>
     </group>
   );
 }

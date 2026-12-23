@@ -10,6 +10,7 @@ import {
   inRect,
   moveWithCollision,
 } from "@/shared/lobby";
+import { clampToArena } from "@/shared/arena";
 import type { PlayerPosition, RoomState } from "@/shared/types";
 
 export type Zone = "wardrobe" | "ready" | null;
@@ -26,7 +27,12 @@ export interface LobbyController {
   myPosRef: MutableRefObject<Vec2>;
   /** Latest known server positions of everyone else. */
   targetsRef: MutableRefObject<Map<string, Vec2>>;
+  /** Puts a player somewhere at once. */
+  place: (playerId: string, spot: Vec2) => void;
 }
+
+/** How long after the freeze the server's word on where I stand has surely arrived. */
+const SETTLE_MS = 600;
 
 const KEY_DIRS: Record<string, Vec2> = {
   ArrowUp: { x: 0, y: -1 },
@@ -54,10 +60,17 @@ export function useLobbyController(
   playerId: string | null,
   active: boolean,
   onZoneChange: (zone: Zone) => void,
+  /** Set while a mode is played on foot. `frozen` keeps everyone in place. */
+  arena: { frozen: boolean } | null = null,
 ): LobbyController {
+  const inArena = arena !== null;
+  const frozenRef = useRef(false);
+  const placeRef = useRef(inArena);
   const joystickRef = useRef<Vec2>({ x: 0, y: 0 });
   const myPosRef = useRef<Vec2>({ x: 0, y: 2 });
   const targetsRef = useRef<Map<string, Vec2>>(new Map());
+  /** Where the server last said I am. It lags behind while I move, but it is what counts. */
+  const serverPosRef = useRef<Vec2 | null>(null);
   const setJoystick = useCallback((x: number, y: number) => {
     joystickRef.current = { x, y };
   }, []);
@@ -69,9 +82,28 @@ export function useLobbyController(
     zoneCallbackRef.current = onZoneChange;
   }, [onZoneChange]);
 
+  const frozen = arena?.frozen ?? false;
+  useEffect(() => {
+    frozenRef.current = frozen;
+  }, [frozen]);
+
+  const place = useCallback(
+    (id: string, spot: Vec2) => {
+      if (id === playerId) myPosRef.current = { x: spot.x, y: spot.y };
+      else targetsRef.current.set(id, { x: spot.x, y: spot.y });
+    },
+    [playerId],
+  );
+
   // Seed positions from room snapshots; later updates arrive through lobby:positions.
   useEffect(() => {
     if (!room || !playerId) return;
+    // Moving between the lounge and the arena puts everyone somewhere new.
+    if (placeRef.current !== inArena) {
+      placeRef.current = inArena;
+      seededRef.current = false;
+      targetsRef.current.clear();
+    }
     for (const p of room.players) {
       if (p.playerId === playerId) {
         if (!seededRef.current) {
@@ -86,7 +118,7 @@ export function useLobbyController(
     for (const id of targetsRef.current.keys()) {
       if (!present.has(id)) targetsRef.current.delete(id);
     }
-  }, [room, playerId]);
+  }, [room, playerId, inArena]);
 
   useEffect(() => {
     if (!active || !playerId) return;
@@ -94,7 +126,8 @@ export function useLobbyController(
 
     const onPositions = (positions: PlayerPosition[]): void => {
       for (const p of positions) {
-        if (p.playerId !== playerId) targetsRef.current.set(p.playerId, { x: p.x, y: p.y });
+        if (p.playerId === playerId) serverPosRef.current = { x: p.x, y: p.y };
+        else targetsRef.current.set(p.playerId, { x: p.x, y: p.y });
       }
     };
     socket.on("lobby:positions", onPositions);
@@ -117,7 +150,8 @@ export function useLobbyController(
     let last = performance.now();
     let lastSent = 0;
     let sentPos: Vec2 = { ...myPosRef.current };
-    let zone: Zone = zoneAt(myPosRef.current.x, myPosRef.current.y);
+    let zone: Zone = null;
+    let frozenFor = 0;
 
     const frame = (now: number): void => {
       const dt = Math.min((now - last) / 1000, 0.1);
@@ -137,25 +171,36 @@ export function useLobbyController(
         iy /= len;
       }
 
-      if (len > 0) {
-        const next = moveWithCollision(myPosRef.current, {
-          x: myPosRef.current.x + ix * MOVE_SPEED * dt,
-          y: myPosRef.current.y + iy * MOVE_SPEED * dt,
-        });
+      if (len > 0 && !frozenRef.current) {
+        const x = myPosRef.current.x + ix * MOVE_SPEED * dt;
+        const y = myPosRef.current.y + iy * MOVE_SPEED * dt;
+        const next = inArena ? clampToArena(x, y) : moveWithCollision(myPosRef.current, { x, y });
         myPosRef.current.x = next.x;
         myPosRef.current.y = next.y;
       }
 
-      if (now - lastSent >= SYNC_INTERVAL_MS) {
+      // On a slow connection my last steps may not have counted. Slide to where I am judged before
+      // the floor drops, so nobody falls through a tile that is still there.
+      frozenFor = frozenRef.current ? frozenFor + dt * 1000 : 0;
+      const judged = serverPosRef.current;
+      if (inArena && judged && frozenFor > SETTLE_MS) {
+        const k = 1 - Math.exp(-10 * dt);
+        myPosRef.current.x += (judged.x - myPosRef.current.x) * k;
+        myPosRef.current.y += (judged.y - myPosRef.current.y) * k;
+      }
+
+      if (!frozenRef.current && now - lastSent >= SYNC_INTERVAL_MS) {
         const { x, y } = myPosRef.current;
-        if (x !== sentPos.x || y !== sentPos.y) {
+        // Said again while the server is behind: its speed limit may have cut the last step short.
+        const behind = inArena && judged !== null && Math.hypot(judged.x - x, judged.y - y) > 0.05;
+        if (behind || x !== sentPos.x || y !== sentPos.y) {
           socket.emit("player:move", { x, y });
           sentPos = { x, y };
           lastSent = now;
         }
       }
 
-      const nowZone = zoneAt(myPosRef.current.x, myPosRef.current.y);
+      const nowZone = inArena ? null : zoneAt(myPosRef.current.x, myPosRef.current.y);
       if (nowZone !== zone) {
         zone = nowZone;
         zoneCallbackRef.current(nowZone);
@@ -174,7 +219,7 @@ export function useLobbyController(
       window.removeEventListener("blur", onBlur);
       keys.clear();
     };
-  }, [active, playerId]);
+  }, [active, playerId, inArena]);
 
-  return { setJoystick, myPosRef, targetsRef };
+  return { setJoystick, myPosRef, targetsRef, place };
 }

@@ -2,7 +2,6 @@
 
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Html } from "@react-three/drei";
 import {
   AdditiveBlending,
   Color,
@@ -17,6 +16,7 @@ import {
   type Mesh,
   type PointLight,
 } from "three";
+import Label from "../Label";
 import { Kit } from "./kit";
 
 const FLAME = new LatheGeometry([[0, 0], [0.13, 0.08], [0.17, 0.22], [0.12, 0.42], [0.05, 0.62], [0, 0.78]].map(([r, y]) => new Vector2(r, y)), 10);
@@ -175,14 +175,13 @@ export function ReadyButton({
         <ringGeometry args={[0.8, 0.9, 40]} />
         <meshBasicMaterial color="#ffe08a" />
       </mesh>
-      {/* Always mounted, only its content goes: removing an Html label can make React throw. */}
-      <Html center position={[0, 2, 0]} style={{ pointerEvents: "none" }} zIndexRange={[5, 0]}>
+      <Label position={[0, 2, 0]}>
         {label && (
           <span className="whitespace-nowrap rounded-full bg-night/80 px-2.5 py-0.5 text-sm font-extrabold text-ember">
             {label}
           </span>
         )}
-      </Html>
+      </Label>
     </group>
   );
 }

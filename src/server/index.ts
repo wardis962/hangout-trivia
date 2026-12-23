@@ -6,6 +6,7 @@ import type {
   ServerToClientEvents,
   SocketData,
 } from "../shared/types";
+import { loadHistory } from "./questionHistory";
 import { registerSocketHandlers } from "./socketHandlers";
 
 const PORT = Number(process.env.PORT ?? 3001);
@@ -29,6 +30,7 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents, InterServerEve
   },
 );
 
+loadHistory(process.env.HISTORY_FILE ?? ".data/question-history.json");
 registerSocketHandlers(io);
 
 httpServer.listen(PORT, () => {

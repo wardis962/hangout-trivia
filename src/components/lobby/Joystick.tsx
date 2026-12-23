@@ -1,16 +1,26 @@
 "use client";
 
-import { useRef, type PointerEvent } from "react";
+import { useEffect, useRef, type PointerEvent } from "react";
 
 const BASE_SIZE = 120;
 const KNOB_SIZE = 52;
 const MAX_OFFSET = (BASE_SIZE - KNOB_SIZE) / 2;
 
 /** Virtual thumbstick. Reports a -1..1 vector through `onChange` and moves the knob via a ref (no React state). */
-export default function Joystick({ onChange }: { onChange: (x: number, y: number) => void }) {
+export default function Joystick({
+  onChange,
+  seeThrough = false,
+}: {
+  onChange: (x: number, y: number) => void;
+  /** On short screens it covers part of the floor, so let that show through. */
+  seeThrough?: boolean;
+}) {
   const baseRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
   const pointerId = useRef<number | null>(null);
+
+  // If it goes away while held, nobody would ever tell the character to stop.
+  useEffect(() => () => onChange(0, 0), [onChange]);
 
   function update(e: PointerEvent<HTMLDivElement>): void {
     const base = baseRef.current;
@@ -37,7 +47,9 @@ export default function Joystick({ onChange }: { onChange: (x: number, y: number
   return (
     <div
       ref={baseRef}
-      className="absolute left-4 z-20 touch-none select-none rounded-full border-[3px] border-cream/25 bg-night/45 shadow-[inset_0_4px_12px_rgb(0_0_0/0.5)] backdrop-blur-sm"
+      className={`absolute left-4 z-20 touch-none select-none rounded-full border-[3px] border-cream/25 bg-night/45 shadow-[inset_0_4px_12px_rgb(0_0_0/0.5)] ${
+        seeThrough ? "[@media(max-height:760px)]:opacity-45" : "backdrop-blur-sm"
+      }`}
       style={{ width: BASE_SIZE, height: BASE_SIZE, bottom: "max(1.5rem, env(safe-area-inset-bottom))" }}
       aria-label="Move stick"
       onPointerDown={(e) => {

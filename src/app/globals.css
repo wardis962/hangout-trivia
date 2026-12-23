@@ -333,10 +333,10 @@ body {
     animation: glow 1.4s ease-out infinite;
   }
   .splash-text {
-    animation: splash 1.5s cubic-bezier(0.2, 1.2, 0.4, 1) forwards;
+    animation: splash 1.5s cubic-bezier(0.2, 1.2, 0.4, 1) both;
   }
   .splash-backdrop {
-    animation: splash-fade 1.5s linear forwards;
+    animation: splash-fade 1.5s linear both;
   }
   .confetti-piece {
     animation: confetti-fall var(--fall) linear var(--delay) forwards;
@@ -345,7 +345,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .splash-text,
   .splash-backdrop {
-    animation: splash-fade 1.5s linear forwards;
+    animation: splash-fade 1.5s linear both;
   }
   .confetti-piece {
     display: none;

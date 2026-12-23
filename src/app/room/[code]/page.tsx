@@ -17,14 +17,17 @@ import type {
   PlayerPublic,
   RoomError,
   RoomState,
+  RunForItView,
   ThirtySecondsView,
 } from "@/shared/types";
+import { RUN_FOR_IT } from "@/shared/arena";
 import type { Performance } from "@/components/lobby/Avatar";
 import Joystick from "@/components/lobby/Joystick";
 import WardrobeDrawer from "@/components/lobby/WardrobeDrawer";
 import { stageSpot } from "@/components/lobby/stage";
 import { useLobbyController, type Zone } from "@/components/lobby/useLobbyController";
 import NoDuplicates from "@/components/modes/NoDuplicates";
+import RunForIt from "@/components/modes/RunForIt";
 import ThirtySeconds from "@/components/modes/ThirtySeconds";
 import SoundToggle from "@/components/ui/SoundToggle";
 import { play } from "@/lib/sound";
@@ -33,6 +36,7 @@ import { play } from "@/lib/sound";
 const MODE_LOOK: Record<string, { icon: string; className: string }> = {
   "no-duplicates": { icon: "🙅", className: "btn-team-b" },
   "thirty-seconds": { icon: "⏱️", className: "btn-team-a" },
+  [RUN_FOR_IT]: { icon: "🏃", className: "btn-leaf" },
 };
 
 // Three.js is browser-only; load it after hydration.
@@ -41,7 +45,32 @@ const LobbyScene = dynamic(() => import("@/components/lobby/LobbyScene"), { ssr:
 /** Turns the game view into what each character does on stage. */
 function performancesFor(players: PlayerPublic[], view: GameView | null): Map<string, Performance> {
   if (!view) return new Map();
+  if (view.modeId === RUN_FOR_IT) return runForItStage(players, view);
   return view.modeId === "thirty-seconds" ? thirtySecondsStage(players, view) : noDuplicatesStage(players, view);
+}
+
+/** Everyone stands wherever they ran to, so there are no spots here. */
+function runForItStage(players: PlayerPublic[], view: RunForItView): Map<string, Performance> {
+  const out = new Map<string, Performance>();
+  const back = new Set(view.respawns.map((r) => r.playerId));
+  for (const p of players) {
+    const lives = view.lives[p.playerId] ?? 0;
+    const fell = view.fell.includes(p.playerId);
+    const act: Performance = { pose: "idle", bubble: null, tone: "neutral", fate: "standing", badge: lives > 0 ? `❤️${lives}` : "👻" };
+    if (view.stage === "drop" && fell) {
+      act.fate = "falling";
+    } else if (lives === 0) {
+      act.fate = "ghost";
+    } else if (view.stage === "drop" || view.stage === "results") {
+      act.pose = "cheer";
+    } else if (view.stage === "lock") {
+      act.pose = "thinking";
+    } else if (view.stage === "ready" && view.round > 1 && back.has(p.playerId)) {
+      act.fate = "landing";
+    }
+    out.set(p.playerId, act);
+  }
+  return out;
 }
 
 function thirtySecondsStage(players: PlayerPublic[], view: ThirtySecondsView): Map<string, Performance> {
@@ -204,7 +233,25 @@ export default function RoomPage() {
     setZone(next);
     if (next !== "wardrobe") setWardrobeOpen(false);
   }, []);
-  const controller = useLobbyController(room, playerId, inLobby, onZoneChange);
+  const inArena = (room?.phase === "MODE_ACTIVE" || room?.phase === "PODIUM") && room.selectedModeId === RUN_FOR_IT;
+  const arenaView = view?.modeId === RUN_FOR_IT ? view : null;
+  const canRun = arenaView?.stage === "ready" || arenaView?.stage === "run";
+  const controller = useLobbyController(
+    room,
+    playerId,
+    inLobby || inArena,
+    onZoneChange,
+    inArena ? { frozen: !canRun } : null,
+  );
+  const { place } = controller;
+  const placedRound = useRef(0);
+  useEffect(() => {
+    // Once per round: the same view is sent again whenever someone reconnects.
+    const round = arenaView?.round ?? 0;
+    if (placedRound.current === round) return;
+    placedRound.current = round;
+    for (const spot of arenaView?.respawns ?? []) place(spot.playerId, spot);
+  }, [arenaView, place]);
 
   const openModeSelect = useCallback((): void => {
     setNotice(null);
@@ -399,6 +446,16 @@ export default function RoomPage() {
         />
       )}
 
+      {arenaView && playerId && (
+        <RunForIt
+          view={arenaView}
+          players={room.players}
+          playerId={playerId}
+          isLeader={isLeader}
+          onBackToLobby={backToLobby}
+        />
+      )}
+
       {view?.modeId === "no-duplicates" && playerId && (
         <NoDuplicates
           view={view}
@@ -419,6 +476,7 @@ export default function RoomPage() {
             playerId={playerId}
             controller={controller}
             performances={performancesFor(room.players, view)}
+            arena={arenaView}
             stations={{
               playing: view !== null,
               zone: inLobby ? zone : null,
@@ -434,7 +492,9 @@ export default function RoomPage() {
               {isLeader ? "Walk to the glowing table to start" : "Walk to the glowing table to get ready"}
             </p>
           )}
-          {inLobby && <Joystick onChange={controller.setJoystick} />}
+          {(inLobby || (inArena && arenaView?.stage !== "results")) && (
+            <Joystick onChange={controller.setJoystick} seeThrough={inArena} />
+          )}
           {inLobby && zone && !wardrobeOpen && (
             <button
               className={`btn btn-lg anim-pop anim-glow absolute right-4 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-20 h-24 w-24 !rounded-full !p-0 text-center text-base ${

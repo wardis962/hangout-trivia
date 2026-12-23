@@ -15,7 +15,16 @@ export type SoundName =
   | "whoosh"
   | "win"
   | "lose"
-  | "fanfare";
+  | "fanfare"
+  | "rebuild"
+  | "boing"
+  | "run"
+  | "freeze"
+  | "drumroll"
+  | "crack"
+  | "crumble"
+  | "fall"
+  | "splat";
 
 const MUTE_KEY = "hangout-trivia:muted";
 let ctx: AudioContext | null = null;
@@ -90,7 +99,8 @@ interface Note {
   to?: number;
 }
 
-function notes(list: Note[]): void {
+/** Plays into `out` when given, so a long sequence can be cut short. */
+function notes(list: Note[], out?: GainNode): void {
   const ac = context();
   if (!ac || ac.state !== "running") return;
   const now = ac.currentTime + 0.01;
@@ -105,13 +115,13 @@ function notes(list: Note[]): void {
     amp.gain.setValueAtTime(0.0001, start);
     amp.gain.exponentialRampToValueAtTime(peak, start + 0.012);
     amp.gain.exponentialRampToValueAtTime(0.0001, start + n.dur);
-    osc.connect(amp).connect(ac.destination);
+    osc.connect(amp).connect(out ?? ac.destination);
     osc.start(start);
     osc.stop(start + n.dur + 0.02);
   }
 }
 
-function noise(dur: number, from: number, to: number, gain: number): void {
+function noise(dur: number, from: number, to: number, gain: number, at = 0): void {
   const ac = context();
   if (!ac || ac.state !== "running") return;
   const buffer = ac.createBuffer(1, Math.ceil(ac.sampleRate * dur), ac.sampleRate);
@@ -123,13 +133,13 @@ function noise(dur: number, from: number, to: number, gain: number): void {
   src.buffer = buffer;
   filter.type = "bandpass";
   filter.Q.value = 1.2;
-  const t = ac.currentTime;
+  const t = ac.currentTime + at;
   filter.frequency.setValueAtTime(from, t);
   filter.frequency.exponentialRampToValueAtTime(to, t + dur);
   amp.gain.setValueAtTime(gain, t);
   amp.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   src.connect(filter).connect(amp).connect(ac.destination);
-  src.start();
+  src.start(t);
 }
 
 // Notes of a C major scale, so everything sounds friendly together.
@@ -183,7 +193,77 @@ const SOUNDS: Record<SoundName, () => void> = {
       { freq: G5, at: 0.78, dur: 0.18, type: "square", gain: 0.09 },
       { freq: C6, at: 0.98, dur: 0.6, type: "triangle", gain: 0.25 },
     ]),
+  // Tiles flying back into place: a rising run of plucks.
+  rebuild: () => {
+    noise(0.8, 200, 1800, 0.07);
+    notes([0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ freq: C5 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16][i] / 12 - 1), at: i * 0.085, dur: 0.14, gain: 0.1 })));
+  },
+  boing: () =>
+    notes([
+      { freq: 160, to: 420, dur: 0.12, type: "sine", gain: 0.25 },
+      { freq: 420, to: 210, at: 0.12, dur: 0.12, type: "sine", gain: 0.2 },
+      { freq: 230, to: 330, at: 0.24, dur: 0.14, type: "sine", gain: 0.12 },
+    ]),
+  run: () =>
+    notes([
+      { freq: G5, dur: 0.09, type: "square", gain: 0.1 },
+      { freq: G5, at: 0.11, dur: 0.09, type: "square", gain: 0.1 },
+      { freq: C6, at: 0.22, dur: 0.3, type: "square", gain: 0.12 },
+    ]),
+  // Everything stops at once.
+  freeze: () => {
+    noise(0.16, 3200, 300, 0.22);
+    notes([{ freq: 900, to: 90, dur: 0.28, type: "sawtooth", gain: 0.12 }]);
+  },
+  drumroll: () => {
+    const hits = 26;
+    for (let i = 0; i < hits; i++) noise(0.07, 260, 160, 0.1 + (i / hits) * 0.25, i * 0.05);
+    notes([{ freq: 70, to: 130, dur: 1.3, type: "sawtooth", gain: 0.06 }]);
+  },
+  crack: () => {
+    for (const [at, gain] of [[0, 0.3], [0.13, 0.2], [0.22, 0.26], [0.36, 0.22], [0.45, 0.3], [0.57, 0.35]]) noise(0.06, 2600, 700, gain, at);
+    notes([{ freq: 48, to: 68, dur: 0.75, type: "sawtooth", gain: 0.13 }]);
+  },
+  crumble: () => {
+    noise(1.1, 900, 70, 0.5);
+    noise(0.35, 2400, 300, 0.3);
+    notes([{ freq: 110, to: 32, dur: 0.8, type: "sine", gain: 0.4 }]);
+    for (let i = 0; i < 7; i++) noise(0.08, 1300 - i * 130, 300, 0.16, 0.2 + i * 0.1);
+  },
+  // Slide whistle, all the way down.
+  fall: () =>
+    notes([
+      { freq: 1500, to: 170, dur: 1.1, type: "sine", gain: 0.2 },
+      { freq: 1518, to: 173, dur: 1.1, type: "triangle", gain: 0.08 },
+    ]),
+  splat: () => {
+    notes([{ freq: 130, to: 38, dur: 0.32, type: "sine", gain: 0.45 }]);
+    noise(0.7, 700, 2600, 0.14);
+  },
 };
+
+/** A bass line that speeds up until the time is over. Returns a function that cuts it off. */
+export function playTension(ms: number): () => void {
+  const ac = context();
+  if (isMuted() || !ac || ac.state !== "running") return () => undefined;
+  const out = ac.createGain();
+  out.connect(ac.destination);
+  const total = ms / 1000;
+  const line: Note[] = [];
+  const steps = [0, 0, 3, 0, 5, 0, 6, 5];
+  for (let at = 0.55, i = 0; at < total - 0.1; i++) {
+    const hurry = at / total;
+    const freq = 98 * 2 ** ((steps[i % steps.length] + (hurry > 0.66 ? 2 : 0)) / 12);
+    line.push({ freq, at, dur: 0.13, type: "square", gain: 0.055 + hurry * 0.03 });
+    if (i % 2 === 1) line.push({ freq: freq * 4, at, dur: 0.05, type: "triangle", gain: 0.05 });
+    at += 0.24 - hurry * 0.11;
+  }
+  notes(line, out);
+  return () => {
+    out.gain.setTargetAtTime(0, ac.currentTime, 0.02);
+    setTimeout(() => out.disconnect(), 200);
+  };
+}
 
 export function play(name: SoundName): void {
   if (isMuted()) return;

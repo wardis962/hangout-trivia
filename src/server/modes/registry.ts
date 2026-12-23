@@ -1,5 +1,6 @@
 import type { GameModeInfo } from "../../shared/types";
 import { noDuplicates } from "./noDuplicates";
+import { runForIt } from "./runForIt";
 import { thirtySeconds } from "./thirtySeconds";
 import type { GameModeHandler } from "./types";
 
@@ -22,3 +23,4 @@ export function listModeInfo(): GameModeInfo[] {
 
 registerMode(noDuplicates);
 registerMode(thirtySeconds);
+registerMode(runForIt);

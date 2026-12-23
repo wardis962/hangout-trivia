@@ -1,6 +1,7 @@
 // Shared contracts imported by both the Next.js client and the Socket.io server.
 // Never put server-only data (e.g. correctIndex, validAnswers) in these types.
 
+import type { RUN_FOR_IT } from "./arena";
 import type { Equipped } from "./cosmetics";
 
 export type RoomPhase = "LOBBY" | "MODE_SELECT" | "MODE_ACTIVE" | "PODIUM";
@@ -126,7 +127,29 @@ export interface ThirtySecondsView {
   scores: { playerId: string; score: number }[];
 }
 
-export type GameView = NoDuplicatesView | ThirtySecondsView;
+export interface RunForItView {
+  modeId: typeof RUN_FOR_IT;
+  /** ready: read the question. run: answers are out. lock: nobody moves. drop: wrong floors fall. */
+  stage: "ready" | "run" | "lock" | "drop" | "results";
+  round: number;
+  prompt: string;
+  /** One per zone, in zone order. Empty until the run starts. */
+  answers: string[];
+  msLeft: number;
+  /** The right zone. Null until the floor drops. */
+  correct: number | null;
+  /** By player id. 0 is out. */
+  lives: Record<string, number>;
+  maxLives: number;
+  fell: string[];
+  /** Everyone left was wrong, so nobody lost a life. */
+  spared: boolean;
+  /** Players who were just put somewhere new. */
+  respawns: PlayerPosition[];
+  scores: { playerId: string; score: number }[];
+}
+
+export type GameView = NoDuplicatesView | ThirtySecondsView | RunForItView;
 
 export const ANSWER_MAX_LENGTH = 40;
 
@@ -166,7 +189,7 @@ export interface ClientToServerEvents {
   ) => void;
   "room:leave": () => void;
   "player:ready": (payload: { ready: boolean }) => void;
-  /** Lobby only. The server clamps to the room and limits speed. */
+  /** In the lobby, or in a mode played on foot. The server clamps to the room and limits speed. */
   "player:move": (payload: { x: number; y: number }) => void;
   "player:equip": (payload: Equipped) => void;
   /** LOBBY -> MODE_SELECT. Leader only; all other connected players must be ready. */
