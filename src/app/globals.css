@@ -20,6 +20,8 @@
   --color-team-a-deep: #1f6f7d;
   --color-team-b: #ff7a9a;
   --color-team-b-deep: #a63a57;
+  --color-lilac: #b79cf0;
+  --color-lilac-deep: #6a4fa0;
 }
 
 :root {
@@ -104,6 +106,10 @@ body {
   .btn-team-b {
     --edge: var(--color-team-b-deep);
     background: var(--color-team-b);
+  }
+  .btn-lilac {
+    --edge: var(--color-lilac-deep);
+    background: var(--color-lilac);
   }
   .btn-ghost {
     --edge: rgb(0 0 0 / 0.45);
@@ -303,6 +309,17 @@ body {
       0 10px 18px rgb(0 0 0 / 0.35);
   }
 }
+@keyframes swap-in {
+  from {
+    transform: scale(0.96) rotate(-1deg);
+    opacity: 0.4;
+  }
+}
+@keyframes sweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
 @keyframes confetti-fall {
   from {
     transform: translate3d(0, -10vh, 0) rotate(0);
@@ -329,6 +346,12 @@ body {
   .anim-bob {
     animation: bob 2.4s ease-in-out infinite;
   }
+  .anim-swap {
+    animation: swap-in 260ms cubic-bezier(0.2, 1.5, 0.4, 1);
+  }
+  .anim-sweep {
+    animation: sweep 12s linear infinite;
+  }
   .anim-glow {
     animation: glow 1.4s ease-out infinite;
   }
@@ -350,4 +373,16 @@ body {
   .confetti-piece {
     display: none;
   }
+}
+
+/* The map's credit line: small, but readable. */
+.street-map .maplibregl-ctrl-attrib {
+  background: rgb(255 255 255 / 0.8);
+  color: #3a3f55;
+  font-size: 10px;
+  line-height: 1.3;
+  padding: 1px 6px;
+}
+.street-map .maplibregl-ctrl-attrib a {
+  color: inherit;
 }

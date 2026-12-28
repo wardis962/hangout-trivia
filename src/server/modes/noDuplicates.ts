@@ -1,7 +1,8 @@
-import { randomInt } from "node:crypto";
 import { ANSWER_MAX_LENGTH, type JudgeAction, type JudgeEntry, type RevealedAnswer } from "../../shared/types";
 import { QUESTIONS, type OpenQuestion } from "../data/noDuplicatesQuestions";
-import { matchAnswer, normalize, withinOneEdit } from "./answerMatching";
+import { looseKey, matchAnswer, withinOneEdit } from "./answerMatching";
+import { freshestFirst } from "../questionHistory";
+import { shuffled } from "../shuffle";
 import type { GameModeHandler } from "./types";
 
 const ROUNDS = Number(process.env.ND_ROUNDS ?? 8);
@@ -29,20 +30,7 @@ interface State {
   scores: Map<string, number>;
 }
 
-function pickQuestions(count: number): OpenQuestion[] {
-  const pool = [...QUESTIONS];
-  const picked: OpenQuestion[] = [];
-  while (picked.length < count && pool.length > 0) {
-    picked.push(...pool.splice(randomInt(pool.length), 1));
-  }
-  return picked;
-}
-
-/** Plain plural and one-typo differences count as the same answer. */
-function looseKey(answer: string): string {
-  const n = normalize(answer) || answer.trim().toLowerCase();
-  return n.length > 3 && n.endsWith("s") && !n.endsWith("ss") ? n.slice(0, -1) : n;
-}
+export const openKey = (q: OpenQuestion): string => `open:${q.prompt}`;
 
 /** Puts answers that mean the same thing under one key. The list only helps with aliases. */
 function groupAnswers(answers: ReadonlyMap<string, string>, question: OpenQuestion): Map<string, string> {
@@ -113,12 +101,12 @@ export const noDuplicates: GameModeHandler<State, unknown> = {
     supportsTeams: false,
   },
 
-  init(players, _options, nowMs) {
+  init(players, _options, nowMs, history = []) {
     const playerIds = players.map((p) => p.playerId);
     return {
       playerIds,
       leaderId: players.find((p) => p.isLeader)?.playerId ?? playerIds[0] ?? "",
-      questions: pickQuestions(ROUNDS),
+      questions: freshestFirst(shuffled(QUESTIONS), openKey, history).slice(0, ROUNDS),
       index: 0,
       stage: "answering",
       deadline: nowMs + ANSWER_MS,
@@ -194,6 +182,8 @@ export const noDuplicates: GameModeHandler<State, unknown> = {
 
   getResults: (state) =>
     Array.from(state.scores, ([playerId, score]) => ({ playerId, score })).sort((a, b) => b.score - a.score),
+
+  currentQuestion: (state) => openKey(state.questions[state.index]),
 
   getView(state, playerId, nowMs) {
     const byGroup = acceptedGroups(state);

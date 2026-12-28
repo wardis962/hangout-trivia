@@ -12,12 +12,16 @@
     "smoke:game": "tsx scripts/smoke-game.ts",
     "smoke:thirty": "tsx scripts/smoke-thirty.ts",
     "smoke:run": "tsx scripts/smoke-run.ts",
+    "smoke:where": "tsx scripts/smoke-where.ts",
+    "smoke:bluff": "tsx scripts/smoke-bluff.ts",
+    "smoke:much": "tsx scripts/smoke-much.ts",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "lint": "eslint ."
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
+    "maplibre-gl": "^6.23.1",
     "next": "16.5.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",

@@ -12,6 +12,7 @@ import {
 } from "@/lib/profile";
 import type { Equipped } from "@/shared/cosmetics";
 import type {
+  BluffView,
   GameView,
   NoDuplicatesView,
   PlayerPublic,
@@ -21,31 +22,34 @@ import type {
   ThirtySecondsView,
 } from "@/shared/types";
 import { RUN_FOR_IT } from "@/shared/arena";
+import { WHERE_IN_JORDAN } from "@/shared/whereInJordan";
 import type { Performance } from "@/components/lobby/Avatar";
 import Joystick from "@/components/lobby/Joystick";
 import WardrobeDrawer from "@/components/lobby/WardrobeDrawer";
 import { stageSpot } from "@/components/lobby/stage";
 import { useLobbyController, type Zone } from "@/components/lobby/useLobbyController";
+import Bluff from "@/components/modes/Bluff";
+import HowMuch from "@/components/modes/HowMuch";
 import NoDuplicates from "@/components/modes/NoDuplicates";
+import ModePicker from "@/components/modes/ModePicker";
 import RunForIt from "@/components/modes/RunForIt";
 import ThirtySeconds from "@/components/modes/ThirtySeconds";
+import WhereInJordan from "@/components/modes/WhereInJordan";
+import { HangerIcon, LeaveIcon } from "@/components/ui/icons";
 import SoundToggle from "@/components/ui/SoundToggle";
 import { play } from "@/lib/sound";
-
-/** Picture and accent for each game on the picker. */
-const MODE_LOOK: Record<string, { icon: string; className: string }> = {
-  "no-duplicates": { icon: "🙅", className: "btn-team-b" },
-  "thirty-seconds": { icon: "⏱️", className: "btn-team-a" },
-  [RUN_FOR_IT]: { icon: "🏃", className: "btn-leaf" },
-};
 
 // Three.js is browser-only; load it after hydration.
 const LobbyScene = dynamic(() => import("@/components/lobby/LobbyScene"), { ssr: false });
 
+/** These games fill the screen with their own scene, characters included, so the lounge makes room. */
+const OWN_SCENE = new Set<string>([WHERE_IN_JORDAN, "how-much"]);
+
 /** Turns the game view into what each character does on stage. */
 function performancesFor(players: PlayerPublic[], view: GameView | null): Map<string, Performance> {
-  if (!view) return new Map();
+  if (!view || view.modeId === WHERE_IN_JORDAN || view.modeId === "how-much") return new Map();
   if (view.modeId === RUN_FOR_IT) return runForItStage(players, view);
+  if (view.modeId === "bluff") return bluffStage(players, view);
   return view.modeId === "thirty-seconds" ? thirtySecondsStage(players, view) : noDuplicatesStage(players, view);
 }
 
@@ -97,6 +101,35 @@ function thirtySecondsStage(players: PlayerPublic[], view: ThirtySecondsView): M
     out.set(p.playerId, act);
   });
   return out;
+}
+
+function bluffStage(players: PlayerPublic[], view: BluffView): Map<string, Performance> {
+  const best = view.scores[0]?.score ?? 0;
+  return new Map(
+    players.map((p, i): [string, Performance] => {
+      const act: Performance = { spot: stageSpot(i, players.length), pose: "idle", bubble: null, tone: "neutral" };
+      if (view.stage === "write" || view.stage === "vote") {
+        const done = view.doneIds.includes(p.playerId);
+        act.pose = done ? "idle" : "thinking";
+        act.bubble = done ? "✓" : null;
+        act.tone = done ? "good" : "neutral";
+      } else if (view.stage === "reveal" && view.truth === null) {
+        act.pose = "thinking";
+      } else if (view.stage === "reveal") {
+        const points = view.gained.find((g) => g.playerId === p.playerId)?.points ?? 0;
+        act.pose = points > 0 ? "cheer" : "slump";
+        act.bubble = points > 0 ? `+${points}` : null;
+        act.tone = "good";
+      } else {
+        const score = view.scores.find((s) => s.playerId === p.playerId)?.score ?? 0;
+        const won = best > 0 && score === best;
+        act.pose = won ? "cheer" : "idle";
+        act.bubble = won ? `🏆 ${score}` : `${score}`;
+        act.tone = won ? "good" : "neutral";
+      }
+      return [p.playerId, act];
+    }),
+  );
 }
 
 function noDuplicatesStage(players: PlayerPublic[], view: NoDuplicatesView): Map<string, Performance> {
@@ -282,6 +315,13 @@ export default function RoomPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [inLobby, interact]);
 
+  function showMode(modeId: string): void {
+    setNotice(null);
+    getSocket().emit("leader:selectMode", { modeId }, (picked) => {
+      if (!picked.ok) setNotice(picked.error);
+    });
+  }
+
   function startGame(modeId: string): void {
     const socket = getSocket();
     socket.emit("leader:selectMode", { modeId }, (picked) => {
@@ -363,7 +403,7 @@ export default function RoomPage() {
   const readyCount = guests.filter((p) => p.ready).length;
   const allReady = readyCount === guests.length;
   const actionLabel =
-    zone === "wardrobe" ? "👕 Outfit" : isLeader ? "▶ Start!" : myReady ? "✖ Not ready" : "✔ Ready!";
+    zone === "wardrobe" ? <span className="flex flex-col items-center"><HangerIcon />Outfit</span> : isLeader ? "▶ Start!" : myReady ? "✖ Not ready" : "✔ Ready!";
 
   return (
     <main className="relative flex h-dvh w-full flex-col overflow-hidden">
@@ -393,8 +433,8 @@ export default function RoomPage() {
             {room.phase === "MODE_SELECT" ? "Back" : "End"}
           </button>
         ) : (
-          <button className="btn btn-ghost h-11 w-11 !p-0 text-lg" onClick={leave} aria-label="Leave room">
-            🚪
+          <button className="btn btn-ghost h-11 w-11 !p-0" onClick={leave} aria-label="Leave room">
+            <LeaveIcon />
           </button>
         )}
       </header>
@@ -410,28 +450,14 @@ export default function RoomPage() {
       )}
 
       {room.phase === "MODE_SELECT" && (
-        <section className="card anim-rise z-20 mx-3 flex flex-col gap-3 p-4">
-          <h2 className="title-pop text-center text-3xl text-ember">Pick a game</h2>
-          {!isLeader && <p className="text-center text-sm text-muted">The leader is choosing...</p>}
-          {room.availableModes.map((mode, i) => {
-            const look = MODE_LOOK[mode.id] ?? { icon: "🎲", className: "" };
-            return (
-              <button
-                key={mode.id}
-                disabled={!isLeader}
-                onClick={() => startGame(mode.id)}
-                className={`btn anim-pop w-full !justify-start gap-3 !p-3 text-left !whitespace-normal ${look.className}`}
-                style={{ animationDelay: `${i * 90}ms` }}
-              >
-                <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-black/15 text-3xl">{look.icon}</span>
-                <span className="min-w-0">
-                  <span className="block text-xl">{mode.name}</span>
-                  <span className="block text-sm font-semibold opacity-80">{mode.description}</span>
-                </span>
-              </button>
-            );
-          })}
-        </section>
+        <ModePicker
+          modes={room.availableModes}
+          selectedId={room.selectedModeId}
+          leaderName={room.players.find((p) => p.isLeader)?.nickname ?? "The leader"}
+          isLeader={isLeader}
+          onSelect={showMode}
+          onStart={startGame}
+        />
       )}
 
       {view?.modeId === "thirty-seconds" && playerId && (
@@ -456,6 +482,40 @@ export default function RoomPage() {
         />
       )}
 
+      {view?.modeId === WHERE_IN_JORDAN && playerId && (
+        <WhereInJordan
+          view={view}
+          players={room.players}
+          playerId={playerId}
+          isLeader={isLeader}
+          onPin={(action) => getSocket().emit("mode:pin", action, () => undefined)}
+          onBackToLobby={backToLobby}
+        />
+      )}
+
+      {view?.modeId === "bluff" && playerId && (
+        <Bluff
+          view={view}
+          players={room.players}
+          playerId={playerId}
+          isLeader={isLeader}
+          onSubmit={(text) => getSocket().emit("mode:answer", { text }, () => undefined)}
+          onVote={(option) => getSocket().emit("mode:vote", { option }, () => undefined)}
+          onBackToLobby={backToLobby}
+        />
+      )}
+
+      {view?.modeId === "how-much" && playerId && (
+        <HowMuch
+          view={view}
+          players={room.players}
+          playerId={playerId}
+          isLeader={isLeader}
+          onSubmit={(text) => getSocket().emit("mode:answer", { text }, () => undefined)}
+          onBackToLobby={backToLobby}
+        />
+      )}
+
       {view?.modeId === "no-duplicates" && playerId && (
         <NoDuplicates
           view={view}
@@ -469,8 +529,8 @@ export default function RoomPage() {
       )}
 
       {/* The lounge fills whatever space the panels leave, so the camera frames everyone in view. */}
-      {playerId && profile && (
-        <div className={`relative min-h-[180px] flex-1 ${inLobby ? "-mt-16" : ""}`}>
+      {playerId && profile && !OWN_SCENE.has(view?.modeId ?? "") && (
+        <div className={`relative flex-1 ${inLobby ? "-mt-16" : ""} ${room.phase === "MODE_SELECT" ? "min-h-0" : inArena ? "min-h-[180px]" : "min-h-0 [@media(min-height:501px)]:min-h-24 [@media(min-height:701px)]:min-h-[180px]"}`}>
           <LobbyScene
             players={room.players}
             playerId={playerId}

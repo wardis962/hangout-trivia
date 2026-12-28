@@ -2,6 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { armSound, isMuted, play, setMuted, subscribeMuted } from "@/lib/sound";
+import { SoundOffIcon, SoundOnIcon } from "./icons";
 
 export default function SoundToggle() {
   const muted = useSyncExternalStore(subscribeMuted, isMuted, () => false);
@@ -9,7 +10,7 @@ export default function SoundToggle() {
   return (
     <button
       type="button"
-      className="btn btn-ghost h-11 w-11 !p-0 text-lg"
+      className="btn btn-ghost h-11 w-11 !p-0"
       aria-label={muted ? "Turn sound on" : "Turn sound off"}
       aria-pressed={!muted}
       onClick={() => {
@@ -17,7 +18,7 @@ export default function SoundToggle() {
         if (muted) play("tap");
       }}
     >
-      {muted ? "🔇" : "🔊"}
+      {muted ? <SoundOffIcon /> : <SoundOnIcon />}
     </button>
   );
 }

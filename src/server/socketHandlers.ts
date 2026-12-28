@@ -165,38 +165,20 @@ export function registerSocketHandlers(io: TypedServer): void {
       reply({ ok: true, data: null });
     });
 
-    socket.on("mode:answer", (payload, ack) => {
+    /** Hands an action to the running game. The game itself checks what is in it. */
+    const act = (action: unknown, ack: unknown): void => {
       const reply = safeAck<null>(ack);
       const { roomCode, playerId } = socket.data;
       if (!roomCode || !playerId) return reply({ ok: false, error: "NOT_IN_ROOM" });
-      if (!playerAction(roomCode, playerId, payload?.text, Date.now())) {
-        return reply({ ok: false, error: "BAD_PHASE" });
-      }
+      if (!playerAction(roomCode, playerId, action, Date.now())) return reply({ ok: false, error: "BAD_PHASE" });
       sendViews(roomCode);
       reply({ ok: true, data: null });
-    });
-
-    socket.on("mode:judge", (payload, ack) => {
-      const reply = safeAck<null>(ack);
-      const { roomCode, playerId } = socket.data;
-      if (!roomCode || !playerId) return reply({ ok: false, error: "NOT_IN_ROOM" });
-      if (!playerAction(roomCode, playerId, payload, Date.now())) {
-        return reply({ ok: false, error: "BAD_PHASE" });
-      }
-      sendViews(roomCode);
-      reply({ ok: true, data: null });
-    });
-
-    socket.on("mode:team", (payload, ack) => {
-      const reply = safeAck<null>(ack);
-      const { roomCode, playerId } = socket.data;
-      if (!roomCode || !playerId) return reply({ ok: false, error: "NOT_IN_ROOM" });
-      if (!playerAction(roomCode, playerId, payload, Date.now())) {
-        return reply({ ok: false, error: "BAD_PHASE" });
-      }
-      sendViews(roomCode);
-      reply({ ok: true, data: null });
-    });
+    };
+    socket.on("mode:answer", (payload, ack) => act(payload?.text, ack));
+    socket.on("mode:judge", act);
+    socket.on("mode:team", act);
+    socket.on("mode:pin", act);
+    socket.on("mode:vote", act);
 
     // Note: the game clock ends a round early once every connected player has answered.
     socket.on("disconnect", () => {

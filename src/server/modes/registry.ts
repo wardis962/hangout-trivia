@@ -1,8 +1,11 @@
 import type { GameModeInfo } from "../../shared/types";
+import { bluff } from "./bluff";
+import { howMuch } from "./howMuch";
 import { noDuplicates } from "./noDuplicates";
 import { runForIt } from "./runForIt";
 import { thirtySeconds } from "./thirtySeconds";
 import type { GameModeHandler } from "./types";
+import { whereInJordan } from "./whereInJordan";
 
 const modes = new Map<string, GameModeHandler>();
 
@@ -24,3 +27,6 @@ export function listModeInfo(): GameModeInfo[] {
 registerMode(noDuplicates);
 registerMode(thirtySeconds);
 registerMode(runForIt);
+registerMode(whereInJordan);
+registerMode(bluff);
+registerMode(howMuch);

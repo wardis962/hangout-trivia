@@ -45,7 +45,7 @@ function ruleChecks(): void {
 
   console.log("rules");
   check("every zone contains its own middle", [0, 1, 2, 3].every((z) => zoneOf(zoneCenter(z).x, zoneCenter(z).y) === z));
-  check("rounds get faster, but never under 5s", runTime(0) === 10_000 && runTime(1) === 9_500 && runTime(14) === 5_000);
+  check("rounds get faster, but never under 4s", runTime(0) === 8_000 && runTime(1) === 7_500 && runTime(14) === 4_000);
 
   const online = new Set(["a", "b", "c"]);
   /** Runs one round with some players on the right zone and the rest on a wrong one. Stops at the drop. */

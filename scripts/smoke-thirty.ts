@@ -200,7 +200,7 @@ promptChecks();
 ruleChecks();
 
 const server = spawn(process.execPath, ["--import", "tsx", "src/server/index.ts"], {
-  env: { ...process.env, PORT: String(PORT), TS_TURN_MS: "500", TS_INTRO_MS: "100", TS_ROUND_END_MS: "100" },
+  env: { ...process.env, PORT: String(PORT), HISTORY_FILE: "", TS_TURN_MS: "500", TS_INTRO_MS: "100", TS_ROUND_END_MS: "100" },
   stdio: "inherit",
 });
 

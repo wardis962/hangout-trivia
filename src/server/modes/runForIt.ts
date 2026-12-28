@@ -1,13 +1,13 @@
-import { randomInt } from "node:crypto";
 import { RUN_FOR_IT, ringSpot, zoneOf } from "../../shared/arena";
 import type { PlayerPosition } from "../../shared/types";
 import { FACT_QUESTIONS, TRICKY_QUESTIONS, type ChoiceQuestion } from "../data/runForItQuestions";
 import { freshestFirst, type Seen } from "../questionHistory";
+import { shuffled } from "../shuffle";
 import type { GameModeHandler } from "./types";
 
 const READY_MS = Number(process.env.RF_READY_MS ?? 3_000);
-const RUN_MS = Number(process.env.RF_RUN_MS ?? 10_000);
-const FASTEST_RUN_MS = Math.min(RUN_MS, 5_000);
+const RUN_MS = Number(process.env.RF_RUN_MS ?? 8_000);
+const FASTEST_RUN_MS = Math.min(RUN_MS, 4_000);
 /** Every round is this much shorter than the last. */
 const RUN_STEP_MS = 500;
 const LOCK_MS = Number(process.env.RF_LOCK_MS ?? 1_600);
@@ -39,15 +39,6 @@ interface State {
   /** Everyone left was wrong, so nobody lost a life. */
   spared: boolean;
   respawns: readonly PlayerPosition[];
-}
-
-function shuffled<T>(list: readonly T[]): T[] {
-  const out = [...list];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1);
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
 }
 
 function ask({ prompt, answers }: ChoiceQuestion): Asked {

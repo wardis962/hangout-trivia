@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
+import { CheckIcon, CloseIcon } from "@/components/ui/icons";
 import {
   CHARACTERS,
   COLORS,
   FACES,
   HATS,
+  findColor,
   findItem,
   type CosmeticItem,
   type CosmeticKind,
@@ -15,40 +17,29 @@ import {
 } from "@/shared/cosmetics";
 import { buyCosmetic, equipCosmetic, type GuestProfile } from "@/lib/profile";
 import { play } from "@/lib/sound";
+import { CoinIcon, ItemIcon, TabIcon, WardrobeBackdrop } from "./WardrobeArt";
 
 const WardrobePreview = dynamic(() => import("./WardrobePreview"), { ssr: false });
 
-const TABS: { kind: CosmeticKind; label: string; items: readonly CosmeticItem[] }[] = [
-  { kind: "character", label: "Buddy", items: CHARACTERS },
-  { kind: "color", label: "Color", items: COLORS },
-  { kind: "hat", label: "Hat", items: HATS },
-  { kind: "face", label: "Face", items: FACES },
+/** Each part of an outfit goes by its own color, like the games do. */
+const TABS: { kind: CosmeticKind; label: string; items: readonly CosmeticItem[]; button: string; ring: string }[] = [
+  { kind: "character", label: "Buddy", items: CHARACTERS, button: "", ring: "border-ember" },
+  { kind: "color", label: "Color", items: COLORS, button: "btn-team-a", ring: "border-team-a" },
+  { kind: "hat", label: "Hat", items: HATS, button: "btn-team-b", ring: "border-team-b" },
+  { kind: "face", label: "Face", items: FACES, button: "btn-leaf", ring: "border-leaf" },
 ];
 
-const ICONS: Record<string, string> = {
-  ember: "🔥",
-  mugsy: "☕",
-  puff: "🛋️",
-  sprout: "🪴",
-  glim: "💡",
-  rollo: "🎲",
-  none: "🚫",
-  cap: "🧢",
-  cone: "🥳",
-  tophat: "🎩",
-  crown: "👑",
-  glasses: "👓",
-  moustache: "🥸",
-  starshades: "🤩",
-  monocle: "🧐",
+const RARITY: Record<Rarity, { label: string; text: string }> = {
+  common: { label: "Common", text: "text-muted" },
+  rare: { label: "Rare", text: "text-leaf" },
+  epic: { label: "Epic", text: "text-[#c79bff]" },
+  legendary: { label: "Legendary", text: "text-ember" },
 };
 
-const RARITY: Record<Rarity, { label: string; text: string; tile: string }> = {
-  common: { label: "Common", text: "text-muted", tile: "border-cream/10" },
-  rare: { label: "Rare", text: "text-leaf", tile: "border-leaf/50" },
-  epic: { label: "Epic", text: "text-[#c79bff]", tile: "border-[#9b5de5]/70" },
-  legendary: { label: "Legendary", text: "text-ember", tile: "border-ember/70 bg-gradient-to-b from-ember/25 to-rug/20" },
-};
+const tile = (on: boolean, ring: string): string =>
+  `flex w-full flex-col items-center rounded-2xl border-[3px] px-1 text-center font-extrabold transition-[background-color] outline-none focus-visible:ring-4 focus-visible:ring-cream/60 ${
+    on ? `${ring} bg-plum` : "border-transparent bg-night-2/90 text-muted hover:bg-plum"
+  }`;
 
 interface WardrobeDrawerProps {
   profile: GuestProfile;
@@ -63,7 +54,8 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
   const owned = new Set(profile.unlockedCosmetics);
   const tab = TABS.find((t) => t.kind === kind) ?? TABS[0];
   const picked = findItem(kind, trying[kind]) ?? tab.items[0];
-  const buddy = CHARACTERS.find((c) => c.id === trying.character) ?? CHARACTERS[0];
+  const buddy = kind === "character" ? CHARACTERS.find((c) => c.id === picked.id) : undefined;
+  const paint = findColor(trying.color)?.hex ?? COLORS[0].hex;
 
   const isOwned = owned.has(picked.id);
   const isWorn = profile.equippedCosmetics[kind] === picked.id;
@@ -79,105 +71,128 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
   }
 
   return (
-    <div className="card anim-rise absolute inset-x-2 bottom-2 z-30 flex max-h-[calc(100%-4.5rem)] flex-col gap-2.5 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-      <div className="flex items-center gap-2">
-        <h2 className="title-pop flex-1 text-2xl text-ember">Wardrobe</h2>
-        <span className="chip text-ember">🪙 {profile.coins}</span>
-        <button className="btn btn-ghost h-10 w-10 !p-0" onClick={onClose} aria-label="Close wardrobe">
-          ✕
-        </button>
-      </div>
-
-      <div className="flex shrink-0 items-center gap-3 rounded-2xl bg-black/30 pr-3">
-        <div className="h-40 w-36 shrink-0">
-          <WardrobePreview equipped={trying} />
-        </div>
-        <div className="min-w-0 py-2">
-          <p className={`text-xs font-extrabold uppercase tracking-wider ${RARITY[buddy.rarity].text}`}>
-            {RARITY[buddy.rarity].label}
-          </p>
-          <p className="text-xl font-extrabold leading-tight">{buddy.name}</p>
-          <p className="mb-1 text-xs leading-tight text-muted">{buddy.tagline}</p>
-          <ul className="text-xs font-bold leading-snug">
-            {buddy.perks.map((perk) => (
-              <li key={perk}>✦ {perk}</li>
-            ))}
-          </ul>
-        </div>
-      </div>
-
-      <div className="grid shrink-0 grid-cols-4 gap-1 rounded-2xl bg-black/30 p-1">
-        {TABS.map((t) => (
-          <button
-            key={t.kind}
-            type="button"
-            aria-pressed={t.kind === kind}
-            onClick={() => {
-              play("tap");
-              setKind(t.kind);
-            }}
-            className={`rounded-xl py-2 text-sm font-extrabold ${t.kind === kind ? "bg-ember text-night" : "text-muted"}`}
-          >
-            {t.label}
+    <section
+      aria-label="Wardrobe"
+      className="bg-cozy anim-rise absolute inset-0 z-20 px-3 pt-[4.5rem] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+    >
+      <div className="mx-auto flex h-full max-w-xl flex-col gap-3 sm:max-w-4xl">
+        <div className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2">
+          <span className="chip w-fit text-ember" aria-label={`${profile.coins} coins`}>
+            <CoinIcon /> {profile.coins}
+          </span>
+          <h2 className="title-pop text-3xl text-ember">Wardrobe</h2>
+          <button type="button" className="btn btn-ghost h-10 w-10 justify-self-end !p-0" onClick={onClose} aria-label="Close wardrobe">
+            <CloseIcon />
           </button>
-        ))}
+        </div>
+
+        {/* Stacked on phones held upright, side by side everywhere else. */}
+        <div className="flex min-h-0 flex-1 flex-col gap-3 sm:max-h-[31rem] sm:flex-row">
+          <article className={`card flex shrink-0 flex-col overflow-hidden !border-[3px] sm:w-[42%] ${tab.ring}`}>
+            <div className="relative h-[clamp(6rem,calc(40dvh-8.5rem),15rem)] shrink-0 sm:h-auto sm:min-h-0 sm:flex-1">
+              <WardrobeBackdrop kind={kind} className="absolute inset-0 h-full w-full" />
+              <div className="absolute inset-0">
+                <WardrobePreview equipped={trying} />
+              </div>
+            </div>
+            <div className="flex shrink-0 flex-col gap-1 px-4 pt-2.5 pb-3" aria-live="polite">
+              <h3 className="flex items-baseline justify-between gap-2 text-2xl leading-tight font-extrabold">
+                {picked.name}
+                {buddy && <span className={`text-base ${RARITY[buddy.rarity].text}`}>{RARITY[buddy.rarity].label}</span>}
+              </h3>
+              <p className="leading-snug font-semibold text-cream/85">
+                {buddy ? buddy.tagline : isWorn ? "You're wearing this now." : isOwned ? "Yours to wear any time." : "Trying it on is free."}
+              </p>
+              {buddy && (
+                <ul className="mt-1 flex min-h-[3.4rem] flex-wrap content-start gap-1.5 [@media(max-height:480px)]:hidden">
+                  {buddy.perks.map((perk) => (
+                    <li key={perk} className="rounded-lg bg-black/30 px-2 py-0.5 text-xs leading-5 font-bold text-cream">
+                      {perk}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </article>
+
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+            <div className="grid shrink-0 grid-cols-4 gap-2">
+              {TABS.map((t) => (
+                <button
+                  key={t.kind}
+                  type="button"
+                  aria-pressed={t.kind === kind}
+                  onClick={() => {
+                    if (t.kind === kind) return;
+                    play("tap");
+                    setKind(t.kind);
+                  }}
+                  className={`${tile(t.kind === kind, t.ring)} gap-0.5 py-1.5 text-sm leading-tight [@media(max-height:700px)]:!flex-row [@media(max-height:700px)]:justify-center [@media(max-height:700px)]:gap-1.5 [@media(max-height:700px)]:py-0.5`}
+                >
+                  <TabIcon kind={t.kind} className={`h-9 w-9 [@media(max-height:700px)]:h-6 [@media(max-height:700px)]:w-6 ${t.kind === kind ? "" : "opacity-75"}`} />
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            <ul className="grid min-h-0 flex-1 grid-cols-3 content-start gap-2 overflow-y-auto rounded-2xl">
+              {tab.items.map((item) => {
+                const chosen = item.id === picked.id;
+                const worn = profile.equippedCosmetics[kind] === item.id;
+                const hex = kind === "color" ? findColor(item.id)?.hex : undefined;
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      aria-pressed={chosen}
+                      onClick={() => {
+                        play("tap");
+                        setTrying({ ...trying, [kind]: item.id });
+                      }}
+                      className={`${tile(chosen, tab.ring)} gap-0.5 pt-2 pb-1.5`}
+                    >
+                      <ItemIcon kind={kind} id={item.id} color={hex ?? paint} className="h-12 w-12" />
+                      <span className="text-sm leading-tight text-cream">{item.name}</span>
+                      <span className="flex items-center gap-1 text-xs leading-4">
+                        {worn ? (
+                          <span className="flex items-center gap-1 text-leaf">
+                            <CheckIcon /> Wearing
+                          </span>
+                        ) : owned.has(item.id) ? (
+                          "Owned"
+                        ) : (
+                          <>
+                            <CoinIcon /> <span className="text-ember">{item.price}</span>
+                          </>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <button
+              type="button"
+              className={`btn btn-lg mb-1.5 w-full shrink-0 [@media(max-height:480px)]:!py-2.5 ${tab.button}`}
+              disabled={isWorn || (!isOwned && missing > 0)}
+              onClick={confirm}
+            >
+              {isWorn ? (
+                `Wearing ${picked.name}`
+              ) : isOwned ? (
+                `Wear ${picked.name}`
+              ) : missing > 0 ? (
+                `${missing} more coins needed`
+              ) : (
+                <>
+                  Buy {picked.name} for <CoinIcon /> {picked.price}
+                </>
+              )}
+            </button>
+          </div>
+        </div>
       </div>
-
-      <ul className="grid min-h-24 grid-cols-3 gap-2 overflow-y-auto">
-        {tab.items.map((item) => {
-          const chosen = item.id === picked.id;
-          const character = kind === "character" ? CHARACTERS.find((c) => c.id === item.id) : undefined;
-          const hex = kind === "color" ? COLORS.find((c) => c.id === item.id)?.hex : undefined;
-          return (
-            <li key={item.id}>
-              <button
-                type="button"
-                aria-pressed={chosen}
-                onClick={() => {
-                  play("tap");
-                  setTrying({ ...trying, [kind]: item.id });
-                }}
-                className={`flex w-full flex-col items-center gap-0.5 rounded-2xl border-[3px] bg-black/25 p-1.5 transition active:scale-95 ${
-                  character ? RARITY[character.rarity].tile : "border-cream/10"
-                } ${chosen ? "!border-cream" : ""}`}
-              >
-                {hex ? (
-                  <span
-                    className="block h-9 w-9 rounded-full border-[3px] border-night/40 shadow-[0_3px_0_rgb(0_0_0/0.35)]"
-                    style={{ background: hex }}
-                  />
-                ) : (
-                  <span className="text-3xl leading-9">{ICONS[item.id] ?? "🎁"}</span>
-                )}
-                <span className="text-xs font-extrabold">{item.name}</span>
-                <span className="text-xs font-extrabold text-muted">
-                  {profile.equippedCosmetics[kind] === item.id ? (
-                    <span className="text-ember">Wearing</span>
-                  ) : owned.has(item.id) ? (
-                    "Owned"
-                  ) : (
-                    <span className="text-cream">🪙 {item.price}</span>
-                  )}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-
-      <button
-        className={`btn mb-1 w-full shrink-0 ${isOwned ? "" : "btn-leaf"}`}
-        disabled={isWorn || (!isOwned && missing > 0)}
-        onClick={confirm}
-      >
-        {isWorn
-          ? `Wearing ${picked.name}`
-          : isOwned
-            ? `Wear ${picked.name}`
-            : missing > 0
-              ? `${missing} more coins needed`
-              : `Buy ${picked.name} · 🪙 ${picked.price}`}
-      </button>
-    </div>
+    </section>
   );
 }

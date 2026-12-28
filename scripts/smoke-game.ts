@@ -4,7 +4,7 @@ import { io, type Socket } from "socket.io-client";
 import { QUESTIONS } from "../src/server/data/noDuplicatesQuestions";
 import { DEFAULT_EQUIPPED } from "../src/shared/cosmetics";
 import { matchAnswer } from "../src/server/modes/answerMatching";
-import { noDuplicates } from "../src/server/modes/noDuplicates";
+import { noDuplicates, openKey } from "../src/server/modes/noDuplicates";
 import type {
   Ack,
   ClientToServerEvents,
@@ -100,6 +100,10 @@ async function main(): Promise<void> {
   check("a player cannot judge", noDuplicates.handleAction(flagged, "P", { kind: "toggle", playerId: "Q" }, LATE + 1) === flagged);
   check("judging gets 20s by default", leaderView(flagged, LATE).msLeft === 20_000);
 
+  const seen = new Map(QUESTIONS.slice(0, QUESTIONS.length - 10).map((q, i) => [openKey(q), i + 1]));
+  const fresh = noDuplicates.init(players, {}, 0, [seen]);
+  check("questions you have seen come last", fresh.questions.every((q) => !seen.has(openKey(q))));
+
   console.log("full game");
   const a = await connect();
   const b = await connect();
@@ -177,7 +181,7 @@ async function main(): Promise<void> {
 }
 
 const server = spawn(process.execPath, ["--import", "tsx", "src/server/index.ts"], {
-  env: { ...process.env, PORT: String(PORT), ND_ROUNDS: "2", ND_ANSWER_MS: "3000", ND_JUDGE_MS: "3000", ND_REVEAL_MS: "600" },
+  env: { ...process.env, PORT: String(PORT), HISTORY_FILE: "", ND_ROUNDS: "2", ND_ANSWER_MS: "3000", ND_JUDGE_MS: "3000", ND_REVEAL_MS: "600" },
   stdio: "inherit",
 });
 

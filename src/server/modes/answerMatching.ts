@@ -11,6 +11,12 @@ export function normalize(text: string): string {
     .replace(/^(the|a|an) /, "");
 }
 
+/** The same key for a word and its plain plural. Other alphabets are kept as they are. */
+export function looseKey(answer: string): string {
+  const n = normalize(answer) || answer.trim().toLowerCase();
+  return n.length > 3 && n.endsWith("s") && !n.endsWith("ss") ? n.slice(0, -1) : n;
+}
+
 /** True if the two strings differ by at most one insert, delete or substitution. */
 export function withinOneEdit(a: string, b: string): boolean {
   if (Math.abs(a.length - b.length) > 1) return false;

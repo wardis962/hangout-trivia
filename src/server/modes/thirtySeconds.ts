@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import { ANSWER_MAX_LENGTH, type TeamAction, type TeamId, type TurnEvent } from "../../shared/types";
 import { PROMPTS, type ListPrompt } from "../data/thirtySecondsPrompts";
 import { matchAnswer } from "./answerMatching";
+import { shuffled } from "../shuffle";
 import type { GameModeHandler } from "./types";
 
 const TURN_MS = Number(process.env.TS_TURN_MS ?? 12_000);
@@ -43,13 +44,6 @@ interface State {
 }
 
 const other = (team: TeamId): TeamId => (team === "A" ? "B" : "A");
-
-function shuffled<T>(items: readonly T[]): T[] {
-  const pool = [...items];
-  const out: T[] = [];
-  while (pool.length > 0) out.push(...pool.splice(randomInt(pool.length), 1));
-  return out;
-}
 
 const promptOf = (state: State): ListPrompt => state.prompts[(state.round - 1) % state.prompts.length];
 
