@@ -1,10 +1,11 @@
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import {
   MAX_PLAYERS_PER_ROOM,
   NICKNAME_MAX_LENGTH,
   ROOM_CODE_LENGTH,
   type Ack,
   type GameView,
+  type Payout,
   type PlayerPosition,
   type PlayerPublic,
   type RoomCode,
@@ -18,9 +19,27 @@ import {
   type Equipped,
 } from "../shared/cosmetics";
 import { clampToArena } from "../shared/arena";
-import { MAX_SERVER_SPEED, SPAWN_POINT, clampToRoom, moveWithCollision } from "../shared/lobby";
+import { SLAP_COOLDOWN_MS, SLAP_GRACE, SLAP_REACH, SLAP_SHIELD_MS, type Slap } from "../shared/slap";
+import { MAX_SERVER_SPEED, SPAWN_POINT, WARDROBE_ZONE, clampToRoom, inRect, moveWithCollision } from "../shared/lobby";
+import { slapPush } from "./slap";
+import type { CoinBreakdown, PodiumView, TeamId, Teams } from "../shared/teamMatch";
 import { getMode, listModeInfo } from "./modes/registry";
+import type { GameModeHandler, ModeOptions } from "./modes/types";
+import {
+  MATCH_WIN_COINS,
+  MVP_COINS,
+  gameCoins,
+  judgeGame,
+  matchPodium,
+  noCoins,
+  performanceOf,
+  pickMvp,
+  soloPodium,
+  soloWinners,
+  totalCoins,
+} from "./payout";
 import { markSeen, seenBy } from "./questionHistory";
+import { INTERMISSION_MS, matchVerdict, newMatch, pickNextMode, refreshedTeams, shuffledTeams, withTeam, type Match } from "./teamMatch";
 
 interface Player {
   playerId: string;
@@ -33,6 +52,9 @@ interface Player {
   y: number;
   lastMoveAt: number;
   equipped: Equipped;
+  /** When this player may slap again, and until when nobody can slap them. */
+  slapFrom: number;
+  shieldUntil: number;
 }
 
 interface Room {
@@ -43,6 +65,11 @@ interface Room {
   selectedModeId: string | null;
   /** State of the running (or just finished) game; opaque to the room. */
   game: { modeId: string; state: unknown } | null;
+  match: Match | null;
+  /** The teams of the last match, so friends can go again without picking. */
+  lastTeams: Teams | null;
+  podium: PodiumView | null;
+  payouts: Payout[];
   /** Pending cleanup when everyone is offline; cancelled on rejoin. */
   emptyTimer: ReturnType<typeof setTimeout> | null;
   /** Someone moved since the last position broadcast. */
@@ -51,6 +78,8 @@ interface Room {
 
 // Keep an all-offline room alive briefly so refreshes and app-switching don't destroy it.
 const EMPTY_ROOM_GRACE_MS = 5 * 60 * 1000;
+/** Enough for every game of a match, for someone whose phone was locked all along. */
+const MAX_PAYOUTS = 12;
 
 // No I or O, to avoid confusion with 1 and 0 when read aloud.
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -94,6 +123,8 @@ function newPlayer(playerId: string, nickname: string, socketId: string): Player
     y: spawn.y,
     lastMoveAt: Date.now(),
     equipped: { ...DEFAULT_EQUIPPED },
+    slapFrom: 0,
+    shieldUntil: 0,
   };
 }
 
@@ -125,6 +156,15 @@ export function toRoomState(room: Room): RoomState {
     players,
     availableModes: listModeInfo(),
     selectedModeId: room.selectedModeId,
+    match: room.match && {
+      teams: room.match.teams,
+      wins: room.match.wins,
+      games: room.match.games,
+      modeId: room.match.modeId,
+      msLeft: room.phase === "INTERMISSION" ? Math.max(0, room.match.startsAt - Date.now()) : 0,
+    },
+    podium: room.podium,
+    payouts: room.payouts,
   };
 }
 
@@ -147,6 +187,10 @@ export function createRoom(
     players: new Map(),
     selectedModeId: null,
     game: null,
+    match: null,
+    lastTeams: null,
+    podium: null,
+    payouts: [],
     emptyTimer: null,
     positionsDirty: false,
   };
@@ -213,6 +257,7 @@ export function leaveRoom(code: RoomCode, playerId: string): Room | null {
   const room = rooms.get(code);
   if (!room) return null;
   room.players.delete(playerId);
+  if (room.match) room.match.teams = withTeam(room.match.teams, playerId, null);
   return settleRoom(room);
 }
 
@@ -294,6 +339,30 @@ export function movePlayer(code: RoomCode, playerId: string, x: unknown, y: unkn
   room.positionsDirty = true;
 }
 
+let slapCount = 0;
+
+/** Null when that is not possible right now. */
+export function slapPlayer(code: RoomCode, playerId: string, targetId: unknown, now: number): Slap | null {
+  const room = rooms.get(code);
+  const player = room?.players.get(playerId);
+  const target = typeof targetId === "string" ? room?.players.get(targetId) : undefined;
+  if (!room || !player || !target || target === player || !target.connected || room.phase !== "LOBBY") return null;
+  if (now < player.slapFrom || now < target.shieldUntil) return null;
+  player.slapFrom = now + SLAP_COOLDOWN_MS;
+
+  const { angle, ...landing } = slapPush(player, target);
+  const slap: Slap = { id: ++slapCount, playerId, targetId: target.playerId, angle, to: null };
+  if (Math.hypot(target.x - player.x, target.y - player.y) > SLAP_REACH + SLAP_GRACE) return slap;
+  target.shieldUntil = now + SLAP_SHIELD_MS;
+  // Someone at the wardrobe stays there, or every slap would close their shop.
+  if (inRect(target.x, target.y, WARDROBE_ZONE)) return { ...slap, to: { x: target.x, y: target.y } };
+  target.x = landing.x;
+  target.y = landing.y;
+  target.lastMoveAt = now;
+  room.positionsDirty = true;
+  return { ...slap, to: landing };
+}
+
 export function equipPlayer(code: RoomCode, playerId: string, equipped: unknown): Room | null {
   const room = rooms.get(code);
   const player = room?.players.get(playerId);
@@ -337,12 +406,155 @@ export function startMode(code: RoomCode | null, playerId: string | null, now: n
   if (room.phase !== "MODE_SELECT") return fail("BAD_PHASE");
   const mode = room.selectedModeId ? getMode(room.selectedModeId) : undefined;
   if (!mode) return fail("UNKNOWN_MODE");
-  const connected = toRoomState(room).players.filter((p) => p.connected);
-  room.game = { modeId: mode.info.id, state: mode.init(connected, {}, now, connected.map((p) => seenBy(p.playerId))) };
+  beginGame(room, mode, {}, now);
+  return result;
+}
+
+function beginGame(room: Room, mode: GameModeHandler, options: ModeOptions, now: number): void {
+  // In a match nobody is left out: whoever is offline for a moment still belongs to a team.
+  const players = toRoomState(room).players.filter((p) => p.connected || options.teams);
+  room.game = { modeId: mode.info.id, state: mode.init(players, options, now, players.map((p) => seenBy(p.playerId))) };
+  room.selectedModeId = mode.info.id;
   room.phase = "MODE_ACTIVE";
   rememberQuestion(room, null, now);
   applyPlacements(room);
+}
+
+export function openTeams(code: RoomCode | null, playerId: string | null): RoomResult {
+  const result = leaderRoom(code, playerId);
+  if (!result.ok) return result;
+  const { room } = result.data;
+  if (room.phase !== "MODE_SELECT") return fail("BAD_PHASE");
+  room.match = newMatch(refreshedTeams(room.lastTeams, [...room.players.keys()]));
+  room.phase = "TEAMS";
   return result;
+}
+
+/** Changes the teams while they are being picked. */
+function pickTeams(code: RoomCode | null, playerId: string | null, change: (teams: Teams, room: Room) => Teams | null): RoomResult {
+  const result = leaderRoom(code, playerId);
+  if (!result.ok) return result;
+  const { room } = result.data;
+  if (room.phase !== "TEAMS" || !room.match) return fail("BAD_PHASE");
+  const teams = change(room.match.teams, room);
+  if (!teams) return fail("INVALID_REQUEST");
+  room.match.teams = teams;
+  return result;
+}
+
+export function setTeam(code: RoomCode | null, playerId: string | null, target: unknown, team: unknown): RoomResult {
+  return pickTeams(code, playerId, (teams, room) =>
+    typeof target === "string" && room.players.has(target) && (team === "A" || team === "B") ? withTeam(teams, target, team) : null,
+  );
+}
+
+export function shuffleTeams(code: RoomCode | null, playerId: string | null): RoomResult {
+  return pickTeams(code, playerId, (_teams, room) => shuffledTeams([...room.players.keys()]));
+}
+
+export function startMatch(code: RoomCode | null, playerId: string | null, now: number): RoomResult {
+  const result = leaderRoom(code, playerId);
+  if (!result.ok) return result;
+  const { room } = result.data;
+  if (room.phase !== "TEAMS" || !room.match) return fail("BAD_PHASE");
+  if (room.match.teams.A.length === 0 || room.match.teams.B.length === 0) return fail("TEAM_EMPTY");
+  room.lastTeams = room.match.teams;
+  intermission(room, room.match, now);
+  return result;
+}
+
+function intermission(room: Room, match: Match, now: number): void {
+  match.modeId = pickNextMode(listModeInfo().map((m) => m.id), match.games);
+  match.startsAt = now + INTERMISSION_MS;
+  room.phase = "INTERMISSION";
+}
+
+export function nextGame(code: RoomCode | null, playerId: string | null, now: number): RoomResult {
+  const result = leaderRoom(code, playerId);
+  if (!result.ok) return result;
+  const { room } = result.data;
+  if (room.phase !== "INTERMISSION" || !room.match) return fail("BAD_PHASE");
+  playNext(room, room.match, now);
+  return result;
+}
+
+/** Starts the game that was announced, unless a whole team has left in the meantime. */
+function playNext(room: Room, match: Match, now: number): void {
+  const verdict = matchVerdict(match);
+  const mode = match.modeId ? getMode(match.modeId) : undefined;
+  if (verdict || !mode) finishMatch(room, match, verdict?.winner ?? null);
+  else beginGame(room, mode, { teams: structuredClone(match.teams), short: true }, now);
+}
+
+function pay(room: Room, coins: ReadonlyMap<string, CoinBreakdown>): void {
+  const payout: Payout = { id: randomUUID(), coins: Object.fromEntries(Array.from(coins, ([id, c]) => [id, totalCoins(c)])) };
+  room.payouts = [...room.payouts, payout].slice(-MAX_PAYOUTS);
+}
+
+/** The game is over: hand out the coins, then the podium or the next game. Happens once per game. */
+function finishGame(room: Room, now: number): void {
+  const mode = room.game ? getMode(room.game.modeId) : undefined;
+  if (!room.game || !mode) return;
+  leaveArena(room);
+  const results = mode.getResults(room.game.state).filter((r) => room.players.has(r.playerId));
+  const full = mode.fullScore(room.game.state);
+  const { match } = room;
+  if (!match) {
+    const coins = gameCoins(results, full, soloWinners(results));
+    pay(room, coins);
+    room.podium = {
+      id: randomUUID(),
+      modeId: mode.info.id,
+      players: soloPodium([...room.players.values()], results, mode.title, coins),
+      winner: null,
+      wins: null,
+    };
+    room.phase = "PODIUM";
+    return;
+  }
+  const game = judgeGame(mode.info.id, mode.title, results, match.teams);
+  match.games = [...match.games, game];
+  if (game.winner) match.wins = { ...match.wins, [game.winner]: match.wins[game.winner] + 1 };
+  const coins = gameCoins(results, full, game.winner ? match.teams[game.winner] : []);
+  pay(room, coins);
+  addCoins(match, coins);
+  for (const r of results) match.performance.set(r.playerId, (match.performance.get(r.playerId) ?? 0) + performanceOf(r.score, full));
+  const verdict = matchVerdict(match);
+  if (verdict) finishMatch(room, match, verdict.winner);
+  else intermission(room, match, now);
+}
+
+function addCoins(match: Match, coins: ReadonlyMap<string, CoinBreakdown>): void {
+  for (const [id, c] of coins) {
+    const sum = match.coins.get(id) ?? noCoins();
+    match.coins.set(id, {
+      finished: sum.finished + c.finished,
+      performance: sum.performance + c.performance,
+      wins: sum.wins + c.wins,
+      bonus: sum.bonus + c.bonus,
+    });
+  }
+}
+
+function finishMatch(room: Room, match: Match, winner: TeamId | null): void {
+  const mvp = pickMvp(winner, match.teams, match.performance);
+  // Winning because the others walked out before a single game is not worth a bonus.
+  if (winner && match.games.length > 0) {
+    const bonus = new Map(
+      match.teams[winner].map((id) => [id, { ...noCoins(), bonus: MATCH_WIN_COINS + (id === mvp ? MVP_COINS : 0) }]),
+    );
+    pay(room, bonus);
+    addCoins(match, bonus);
+  }
+  match.modeId = null;
+  room.podium = {
+    id: randomUUID(),
+    modeId: null,
+    players: matchPodium([...room.players.values()], match.teams, winner, mvp, match.games, match.performance, match.coins),
+    winner,
+    wins: match.wins,
+  };
+  room.phase = "PODIUM";
 }
 
 /** Notes a question for everyone online as soon as it is shown, so ones a match never reached stay fresh. */
@@ -365,18 +577,23 @@ function applyPlacements(room: Room): void {
   }
 }
 
+/** Coming back from the arena, people could otherwise end up inside the furniture. */
+function leaveArena(room: Room): void {
+  if (!room.game || !getMode(room.game.modeId)?.arena) return;
+  for (const player of room.players.values()) Object.assign(player, lobbySpawn());
+  room.positionsDirty = true;
+}
+
 export function backToLobby(code: RoomCode | null, playerId: string | null): RoomResult {
   const result = leaderRoom(code, playerId);
   if (!result.ok) return result;
   const { room } = result.data;
   if (room.phase === "LOBBY") return fail("BAD_PHASE");
-  // Coming back from the arena, people could otherwise end up inside the furniture.
-  if (room.game && getMode(room.game.modeId)?.arena) {
-    for (const player of room.players.values()) Object.assign(player, lobbySpawn());
-    room.positionsDirty = true;
-  }
+  if (room.phase === "MODE_ACTIVE") leaveArena(room);
   room.phase = "LOBBY";
   room.game = null;
+  room.match = null;
+  room.podium = null;
   room.selectedModeId = null;
   for (const player of room.players.values()) player.ready = false;
   return result;
@@ -398,6 +615,13 @@ export function playerAction(code: RoomCode, playerId: string, action: unknown, 
 export function tickGames(now: number): { code: RoomCode; phaseChanged: boolean }[] {
   const changed: { code: RoomCode; phaseChanged: boolean }[] = [];
   for (const room of rooms.values()) {
+    if (room.phase === "INTERMISSION" && room.match) {
+      const anyoneHere = Array.from(room.players.values()).some((p) => p.connected);
+      if (!anyoneHere || now < room.match.startsAt) continue;
+      playNext(room, room.match, now);
+      changed.push({ code: room.code, phaseChanged: true });
+      continue;
+    }
     if (!room.game || room.phase !== "MODE_ACTIVE") continue;
     const mode = getMode(room.game.modeId);
     if (!mode) continue;
@@ -412,7 +636,7 @@ export function tickGames(now: number): { code: RoomCode; phaseChanged: boolean 
     rememberQuestion(room, before, now);
     applyPlacements(room);
     const phaseChanged = mode.isComplete(next);
-    if (phaseChanged) room.phase = "PODIUM";
+    if (phaseChanged) finishGame(room, now);
     changed.push({ code: room.code, phaseChanged });
   }
   return changed;
@@ -421,7 +645,8 @@ export function tickGames(now: number): { code: RoomCode; phaseChanged: boolean 
 /** One private view per connected player. */
 export function gameViews(code: RoomCode, now: number): { socketId: string; view: GameView }[] {
   const room = rooms.get(code);
-  if (!room?.game) return [];
+  // Between two games there is nothing to show: old results must not flash up in the next one.
+  if (!room?.game || (room.phase !== "MODE_ACTIVE" && room.phase !== "PODIUM")) return [];
   const mode = getMode(room.game.modeId);
   if (!mode) return [];
   const out: { socketId: string; view: GameView }[] = [];

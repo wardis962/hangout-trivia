@@ -1,4 +1,5 @@
 import { RUN_FOR_IT, ringSpot, zoneOf } from "../../shared/arena";
+import { TEAM_IDS, type Teams } from "../../shared/teamMatch";
 import type { PlayerPosition } from "../../shared/types";
 import { FACT_QUESTIONS, TRICKY_QUESTIONS, type ChoiceQuestion } from "../data/runForItQuestions";
 import { freshestFirst, type Seen } from "../questionHistory";
@@ -27,6 +28,7 @@ interface Asked {
 
 interface State {
   playerIds: readonly string[];
+  teams: Teams | null;
   questions: readonly Asked[];
   index: number;
   stage: "ready" | "run" | "lock" | "drop" | "results";
@@ -62,6 +64,13 @@ function ring(ids: readonly string[]): PlayerPosition[] {
 
 const alive = (state: State): string[] => state.playerIds.filter((id) => (state.lives.get(id) ?? 0) > 0);
 
+/** Playing alone goes on until the lives run out. Between teams it ends when one of them has nobody left. */
+function isOver({ playerIds, teams }: State, left: readonly string[]): boolean {
+  if (left.length === 0) return true;
+  if (teams) return TEAM_IDS.some((team) => !teams[team].some((id) => left.includes(id)));
+  return left.length === 1 && playerIds.length > 1;
+}
+
 /** The moment of truth: who stands on the right answer? */
 function drop(
   state: State,
@@ -90,13 +99,14 @@ export const runForIt: GameModeHandler<State, unknown> = {
     id: RUN_FOR_IT,
     name: "Run For It!",
     description: "Run to the right answer before the floor drops. 3 lives, last one standing wins.",
-    supportsTeams: false,
   },
+  title: "Quickest Feet",
 
-  init(players, _options, nowMs, history = []) {
+  init(players, options, nowMs, history = []) {
     const playerIds = players.map((p) => p.playerId);
     return {
       playerIds,
+      teams: options.teams ?? null,
       questions: pickQuestions(history).map(ask),
       index: 0,
       stage: "ready",
@@ -123,10 +133,7 @@ export const runForIt: GameModeHandler<State, unknown> = {
       case "lock":
         return drop(state, now, connectedIds, positions);
       case "drop": {
-        const left = alive(state).length;
-        // Playing alone goes on until the lives run out.
-        const over = left === 0 || (left === 1 && state.playerIds.length > 1);
-        if (over || state.index + 1 >= state.questions.length) return { ...state, stage: "results", stageAt: now };
+        if (isOver(state, alive(state)) || state.index + 1 >= state.questions.length) return { ...state, stage: "results", stageAt: now };
         return {
           ...state,
           index: state.index + 1,
@@ -151,6 +158,8 @@ export const runForIt: GameModeHandler<State, unknown> = {
       playerId,
       score: n * ROUND_POINTS + (state.lives.get(playerId) ?? 0) * 10,
     })).sort((a, b) => b.score - a.score),
+
+  fullScore: (state) => (state.index + 1) * ROUND_POINTS,
 
   getView(state, _playerId, now) {
     const { prompt, answers, correct } = state.questions[state.index];

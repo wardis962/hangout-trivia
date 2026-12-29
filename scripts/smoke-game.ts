@@ -92,7 +92,12 @@ async function main(): Promise<void> {
   check("open question always goes to judging", open.stage === "judging");
   check("and starts accepted", leaderView(open, LATE).judge.every((e) => !e.rejected));
   const alone = round({ prompt: "Name something round" }, { L: "ball" });
-  check("nothing to judge if only the leader answered", alone.stage === "reveal");
+  check("alone the leader still judges their own answer", alone.stage === "judging");
+  const mine = noDuplicates.handleAction(open, "L", { kind: "toggle", playerId: "L" }, LATE + 1);
+  const refused = noDuplicates.handleAction(mine, "L", { kind: "done" }, LATE + 2);
+  check("the leader rejects their own answer", leaderView(refused, LATE + 2).reveal.find((r) => r.playerId === "L")?.outcome === "invalid" && refused.scores.get("L") === 0 && refused.scores.get("P") === 100);
+  const both = round(fruit, { L: "burger", P: "Banana", Q: "pizza" });
+  check("but cannot allow their own answer that is not on the list", noDuplicates.handleAction(both, "L", { kind: "toggle", playerId: "L" }, LATE + 1) === both);
   const gone = noDuplicates.tick(flagged, LATE + 1, new Set(["P", "Q"]), new Map());
   check("no leader connected: defaults stand", gone.stage === "reveal");
   const included = noDuplicates.handleAction(flagged, "L", { kind: "toggle", playerId: "Q" }, LATE + 1);
@@ -150,7 +155,8 @@ async function main(): Promise<void> {
   const sneaky = await call((cb) => b.emit("mode:judge", { kind: "toggle", playerId: "game-leader-0001" }, cb));
   check("only the leader judges", !sneaky.ok, sneaky);
   const own = await call((cb) => a.emit("mode:judge", { kind: "toggle", playerId: "game-leader-0001" }, cb));
-  check("leader cannot judge their own answer", !own.ok, own);
+  check("leader rejects their own answer", own.ok, own);
+  check("and takes it back", (await call((cb) => a.emit("mode:judge", { kind: "toggle", playerId: "game-leader-0001" }, cb))).ok);
   const defaultC = judging.judge.find((e) => e.playerId === "game-guest-00003");
   check("unlisted answers start rejected only on closed questions", defaultC?.rejected === closed && defaultC?.unlisted === closed, defaultC);
   const target = closed ? "game-guest-00003" : "game-guest-00002";

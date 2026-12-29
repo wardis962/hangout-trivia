@@ -24,7 +24,14 @@ export type SoundName =
   | "crack"
   | "crumble"
   | "fall"
-  | "splat";
+  | "splat"
+  | "sizzle"
+  | "explode"
+  | "spotlight"
+  | "riser"
+  | "thud"
+  | "coin"
+  | "slap";
 
 const MUTE_KEY = "hangout-trivia:muted";
 let ctx: AudioContext | null = null;
@@ -240,6 +247,45 @@ const SOUNDS: Record<SoundName, () => void> = {
     notes([{ freq: 130, to: 38, dur: 0.32, type: "sine", gain: 0.45 }]);
     noise(0.7, 700, 2600, 0.14);
   },
+  // One spit of a burning fuse. The game repeats it, faster and faster.
+  sizzle: () => {
+    noise(0.22, 5200, 3400, 0.05);
+    noise(0.05, 3000, 6000, 0.06, 0.08);
+  },
+  explode: () => {
+    noise(1.4, 1100, 50, 0.7);
+    noise(0.3, 3600, 400, 0.4);
+    notes([
+      { freq: 170, to: 28, dur: 0.9, type: "sine", gain: 0.55 },
+      { freq: 90, to: 30, dur: 0.5, type: "sawtooth", gain: 0.2 },
+    ]);
+  },
+  // A big theatre lamp switching on.
+  spotlight: () => {
+    noise(0.09, 1900, 420, 0.4);
+    notes([{ freq: 150, to: 62, dur: 0.16, type: "square", gain: 0.12 }, { freq: 118, at: 0.05, dur: 0.5, type: "sawtooth", gain: 0.012 }]);
+  },
+  // A step of the podium coming up, with a little ding on top.
+  riser: () => {
+    noise(0.7, 180, 700, 0.12);
+    notes([
+      { freq: 130, to: 392, dur: 0.7, type: "sawtooth", gain: 0.06 },
+      { freq: G5, at: 0.62, dur: 0.12 },
+      { freq: C6, at: 0.7, dur: 0.35, gain: 0.22 },
+    ]);
+  },
+  // The winner lands.
+  thud: () => {
+    notes([{ freq: 170, to: 38, dur: 0.45, type: "sine", gain: 0.5 }]);
+    noise(0.5, 900, 120, 0.4);
+    noise(1.4, 5200, 7800, 0.12);
+  },
+  slap: () => {
+    noise(0.07, 4200, 1300, 0.75);
+    noise(0.16, 1500, 300, 0.3, 0.02);
+    notes([{ freq: 260, to: 70, dur: 0.14, type: "square", gain: 0.14 }]);
+  },
+  coin: () => notes([{ freq: 1318, dur: 0.05, type: "square", gain: 0.035 }, { freq: 1976, at: 0.03, dur: 0.09, type: "square", gain: 0.035 }]),
 };
 
 /** A bass line that speeds up until the time is over. Returns a function that cuts it off. */
@@ -262,6 +308,39 @@ export function playTension(ms: number): () => void {
   return () => {
     out.gain.setTargetAtTime(0, ac.currentTime, 0.02);
     setTimeout(() => out.disconnect(), 200);
+  };
+}
+
+/** A small crowd clapping: hundreds of short bursts of noise in one buffer. Returns a function that ends it early. */
+export function playApplause(seconds: number): () => void {
+  const ac = context();
+  if (isMuted() || !ac || ac.state !== "running") return () => undefined;
+  const buffer = ac.createBuffer(1, Math.ceil(ac.sampleRate * seconds), ac.sampleRate);
+  const data = buffer.getChannelData(0);
+  const length = Math.floor(ac.sampleRate * 0.022);
+  for (let clap = 0; clap < seconds * 70; clap++) {
+    const start = Math.floor(Math.random() * (data.length - length));
+    const loud = 0.25 + Math.random() * 0.6;
+    for (let i = 0; i < length; i++) data[start + i] += (Math.random() * 2 - 1) * loud * Math.exp((-7 * i) / length);
+  }
+  const src = ac.createBufferSource();
+  const filter = ac.createBiquadFilter();
+  const out = ac.createGain();
+  src.buffer = buffer;
+  filter.type = "bandpass";
+  filter.frequency.value = 1500;
+  filter.Q.value = 0.6;
+  const now = ac.currentTime;
+  out.gain.setValueAtTime(0.0001, now);
+  out.gain.linearRampToValueAtTime(0.32, now + 0.5);
+  out.gain.setValueAtTime(0.32, now + seconds * 0.5);
+  out.gain.linearRampToValueAtTime(0.0001, now + seconds);
+  src.connect(filter).connect(out).connect(ac.destination);
+  src.start(now);
+  return () => {
+    out.gain.cancelScheduledValues(ac.currentTime);
+    out.gain.setTargetAtTime(0, ac.currentTime, 0.08);
+    setTimeout(() => out.disconnect(), 500);
   };
 }
 

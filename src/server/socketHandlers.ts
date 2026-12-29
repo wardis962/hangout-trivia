@@ -8,6 +8,7 @@ import type {
   SocketData,
 } from "../shared/types";
 import { SYNC_INTERVAL_MS } from "../shared/lobby";
+import { NEXT } from "./modes/types";
 import {
   backToLobby,
   collectDirtyPositions,
@@ -19,12 +20,18 @@ import {
   joinRoom,
   leaveRoom,
   movePlayer,
+  nextGame,
   openModeSelect,
+  openTeams,
   playerAction,
   startMode,
   tickGames,
   selectMode,
   setReady,
+  setTeam,
+  shuffleTeams,
+  slapPlayer,
+  startMatch,
   toRoomState,
 } from "./roomManager";
 
@@ -126,6 +133,13 @@ export function registerSocketHandlers(io: TypedServer): void {
       movePlayer(roomCode, playerId, payload?.x, payload?.y, Date.now());
     });
 
+    socket.on("player:slap", (payload) => {
+      const { roomCode, playerId } = socket.data;
+      if (!roomCode || !playerId) return;
+      const slap = slapPlayer(roomCode, playerId, payload?.targetId, Date.now());
+      if (slap) io.to(roomCode).emit("lobby:slap", slap);
+    });
+
     socket.on("player:equip", (payload) => {
       const { roomCode, playerId } = socket.data;
       if (!roomCode || !playerId) return;
@@ -157,6 +171,22 @@ export function registerSocketHandlers(io: TypedServer): void {
       reply({ ok: true, data: null });
     });
 
+    /** Tells everyone what the leader did, or only the leader what went wrong. */
+    const lead = (result: ReturnType<typeof openTeams>, ack: unknown): void => {
+      const reply = safeAck<null>(ack);
+      if (!result.ok) return reply(result);
+      broadcast(result.data.room.code);
+      sendViews(result.data.room.code);
+      reply({ ok: true, data: null });
+    };
+    socket.on("leader:openTeams", (ack) => lead(openTeams(socket.data.roomCode, socket.data.playerId), ack));
+    socket.on("leader:setTeam", (payload, ack) =>
+      lead(setTeam(socket.data.roomCode, socket.data.playerId, payload?.playerId, payload?.team), ack),
+    );
+    socket.on("leader:shuffleTeams", (ack) => lead(shuffleTeams(socket.data.roomCode, socket.data.playerId), ack));
+    socket.on("leader:startMatch", (ack) => lead(startMatch(socket.data.roomCode, socket.data.playerId, Date.now()), ack));
+    socket.on("leader:nextGame", (ack) => lead(nextGame(socket.data.roomCode, socket.data.playerId, Date.now()), ack));
+
     socket.on("leader:backToLobby", (ack) => {
       const reply = safeAck<null>(ack);
       const result = backToLobby(socket.data.roomCode, socket.data.playerId);
@@ -176,9 +206,9 @@ export function registerSocketHandlers(io: TypedServer): void {
     };
     socket.on("mode:answer", (payload, ack) => act(payload?.text, ack));
     socket.on("mode:judge", act);
-    socket.on("mode:team", act);
     socket.on("mode:pin", act);
     socket.on("mode:vote", act);
+    socket.on("mode:next", (ack) => act(NEXT, ack));
 
     // Note: the game clock ends a round early once every connected player has answered.
     socket.on("disconnect", () => {

@@ -77,6 +77,18 @@ const BUDDIES: Record<string, (color: string) => React.ReactNode> = {
       <Smile x={20} y={27} />
     </>
   ),
+  nashmi: (c) => (
+    <>
+      <path d="M10 46q1-9 14-9t14 9Z" fill="#fff" />
+      <path d="M9 17q0-14 15-14t15 14l3 22q-5 3-9 1V20H15v20q-4 2-9-1Z" fill="#fffaf3" />
+      <path d="M12 11l5-5m-7 11L25 3M20 13 31 5m-3 8 8-5M8 27l7-6M7 34l8-7M9 40l6-5M33 27l7-6M33 34l8-7M35 40l6-5" stroke="#c81e2e" strokeWidth={2.4} strokeLinecap="round" />
+      <path d="M14 19h20v8a10 11 0 0 1-20 0Z" fill="#d99f73" />
+      <path d="M14 24q2 5 5 5.500 5-1.500 10 0 3-.5 5-5.500v4a10 11 0 0 1-20 0Z" fill={BROWN} />
+      <Smile y={26} size={0.95} />
+      <path d="M10 17q14-5 28 0M11 12.500q13-5 26 0" stroke={INK} strokeWidth={3.6} strokeLinecap="round" />
+      <circle cx={24} cy={43} r={2.4} fill={c} />
+    </>
+  ),
 };
 
 const HATS: Record<string, React.ReactNode> = {

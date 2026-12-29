@@ -1,14 +1,15 @@
-import { WHERE_IN_JORDAN, isOnMap, kmBetween, pointsFor, type Pin } from "../../shared/whereInJordan";
+import { MAX_POINTS, WHERE_IN_JORDAN, isOnMap, kmBetween, pointsFor, type Pin } from "../../shared/whereInJordan";
 import { PLACES, type Place } from "../data/places";
 import { freshestFirst, type Seen } from "../questionHistory";
 import { shuffled } from "../shuffle";
-import type { GameModeHandler } from "./types";
+import { NEXT, allWantNext, type GameModeHandler } from "./types";
 
 const GUESS_MS = Number(process.env.WJ_GUESS_MS ?? 30_000);
-const REVEAL_MS = Number(process.env.WJ_REVEAL_MS ?? 8_000);
+const REVEAL_MS = Number(process.env.WJ_REVEAL_MS ?? 5_000);
 /** Taps made just before the end still count after the trip over the network. */
 const GRACE_MS = 300;
 const ROUNDS = 8;
+const SHORT_ROUNDS = 5;
 const CLOSEST_BONUS = 25;
 
 interface Guess {
@@ -29,17 +30,18 @@ interface State {
   locked: ReadonlySet<string>;
   /** Closest first. Filled in at the reveal. */
   guesses: readonly Guess[];
+  nextIds: ReadonlySet<string>;
   scores: ReadonlyMap<string, number>;
 }
 
 export const placeKey = (place: Place): string => `place:${place.photo}`;
 
 /** The two maps take turns. */
-function pickPlaces(history: readonly Seen[]): Place[] {
+function pickPlaces(history: readonly Seen[], rounds: number): Place[] {
   const [jordan, amman] = (["jordan", "amman"] as const).map((map) =>
     freshestFirst(shuffled(PLACES.filter((p) => p.map === map)), placeKey, history),
   );
-  return Array.from({ length: ROUNDS }, (_, i) => (i % 2 === 0 ? jordan : amman)[Math.floor(i / 2)]);
+  return Array.from({ length: rounds }, (_, i) => (i % 2 === 0 ? jordan : amman)[Math.floor(i / 2)]);
 }
 
 function parsePin(raw: unknown): { pin: Pin; lock: boolean } | null {
@@ -69,25 +71,30 @@ export const whereInJordan: GameModeHandler<State, unknown> = {
     id: WHERE_IN_JORDAN,
     name: "Where in Jordan?",
     description: "See a photo, then drop your buddy on the map. The closer you land, the more you score.",
-    supportsTeams: false,
   },
+  title: "Human GPS",
 
-  init(players, _options, nowMs, history = []) {
+  init(players, options, nowMs, history = []) {
     const playerIds = players.map((p) => p.playerId);
     return {
       playerIds,
-      places: pickPlaces(history),
+      places: pickPlaces(history, options.short ? SHORT_ROUNDS : ROUNDS),
       index: 0,
       stage: "guess",
       deadline: nowMs + GUESS_MS,
       pins: new Map(),
       locked: new Set(),
       guesses: [],
+      nextIds: new Set(),
       scores: new Map(playerIds.map((id) => [id, 0])),
     };
   },
 
   handleAction(state, playerId, action, nowMs) {
+    if (state.stage === "reveal" && action === NEXT) {
+      return !state.scores.has(playerId) || state.nextIds.has(playerId) ? state : { ...state, nextIds: new Set(state.nextIds).add(playerId) };
+    }
+
     if (state.stage !== "guess" || nowMs > state.deadline + GRACE_MS) return state;
     if (!state.scores.has(playerId) || state.locked.has(playerId)) return state;
     const move = parsePin(action);
@@ -104,7 +111,8 @@ export const whereInJordan: GameModeHandler<State, unknown> = {
       const waiting = state.playerIds.filter((id) => connectedIds.has(id) && !state.locked.has(id));
       return waiting.length === 0 || now >= state.deadline + GRACE_MS ? reveal(state, now) : state;
     }
-    if (state.stage === "results" || now < state.deadline) return state;
+    if (state.stage === "results") return state;
+    if (now < state.deadline && !allWantNext(state.nextIds, state.playerIds, connectedIds)) return state;
     if (state.index + 1 >= state.places.length) return { ...state, stage: "results" };
     return {
       ...state,
@@ -114,6 +122,7 @@ export const whereInJordan: GameModeHandler<State, unknown> = {
       pins: new Map(),
       locked: new Set(),
       guesses: [],
+      nextIds: new Set(),
     };
   },
 
@@ -121,6 +130,8 @@ export const whereInJordan: GameModeHandler<State, unknown> = {
 
   getResults: (state) =>
     Array.from(state.scores, ([playerId, score]) => ({ playerId, score })).sort((a, b) => b.score - a.score),
+
+  fullScore: (state) => state.places.length * MAX_POINTS,
 
   getView(state, playerId, now) {
     const place = state.places[state.index];
@@ -140,6 +151,7 @@ export const whereInJordan: GameModeHandler<State, unknown> = {
           ? null
           : { lat: place.lat, lon: place.lon, name: place.name, fact: place.fact, credit: place.credit, source: place.source },
       guesses: [...state.guesses],
+      nextIds: [...state.nextIds],
       scores: this.getResults(state),
     };
   },

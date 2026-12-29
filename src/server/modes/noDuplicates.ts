@@ -6,6 +6,7 @@ import { shuffled } from "../shuffle";
 import type { GameModeHandler } from "./types";
 
 const ROUNDS = Number(process.env.ND_ROUNDS ?? 8);
+const SHORT_ROUNDS = Math.min(ROUNDS, 5);
 const ANSWER_MS = Number(process.env.ND_ANSWER_MS ?? 20_000);
 const JUDGE_MS = Number(process.env.ND_JUDGE_MS ?? 20_000);
 const REVEAL_MS = Number(process.env.ND_REVEAL_MS ?? 4_000);
@@ -98,15 +99,15 @@ export const noDuplicates: GameModeHandler<State, unknown> = {
     id: "no-duplicates",
     name: "No Duplicates",
     description: "Name something nobody else will. The leader rules on every answer.",
-    supportsTeams: false,
   },
+  title: "One of a Kind",
 
-  init(players, _options, nowMs, history = []) {
+  init(players, options, nowMs, history = []) {
     const playerIds = players.map((p) => p.playerId);
     return {
       playerIds,
       leaderId: players.find((p) => p.isLeader)?.playerId ?? playerIds[0] ?? "",
-      questions: freshestFirst(shuffled(QUESTIONS), openKey, history).slice(0, ROUNDS),
+      questions: freshestFirst(shuffled(QUESTIONS), openKey, history).slice(0, options.short ? SHORT_ROUNDS : ROUNDS),
       index: 0,
       stage: "answering",
       deadline: nowMs + ANSWER_MS,
@@ -133,8 +134,9 @@ export const noDuplicates: GameModeHandler<State, unknown> = {
       const judge = parseJudge(action);
       if (!judge) return state;
       if (judge.kind === "done") return toReveal(state, nowMs);
-      // The leader never rules on their own answer, and only answers that exist can be rejected.
-      if (judge.playerId === state.leaderId || !state.groups.has(judge.playerId)) return state;
+      if (!state.groups.has(judge.playerId)) return state;
+      // Leaders can turn down their own answer, but never wave through one that is not on the list.
+      if (judge.playerId === state.leaderId && state.unlisted.has(judge.playerId)) return state;
       const rejected = new Set(state.rejected);
       if (!rejected.delete(judge.playerId)) rejected.add(judge.playerId);
       return { ...state, rejected };
@@ -153,7 +155,7 @@ export const noDuplicates: GameModeHandler<State, unknown> = {
       const judged = { ...state, groups, unlisted, rejected: new Set(unlisted) };
       // Judging only matters if the leader has something to decide, and is there to decide it.
       const others = [...groups.keys()].filter((id) => id !== state.leaderId);
-      const needsRuling = closed ? others.some((id) => unlisted.has(id)) : others.length > 0;
+      const needsRuling = closed ? others.some((id) => unlisted.has(id)) : groups.size > 0;
       if (!needsRuling || !connectedIds.has(state.leaderId)) return toReveal(judged, nowMs);
       return { ...judged, stage: "judging", deadline: nowMs + JUDGE_MS };
     }
@@ -182,6 +184,8 @@ export const noDuplicates: GameModeHandler<State, unknown> = {
 
   getResults: (state) =>
     Array.from(state.scores, ([playerId, score]) => ({ playerId, score })).sort((a, b) => b.score - a.score),
+
+  fullScore: (state) => state.questions.length * UNIQUE_POINTS,
 
   currentQuestion: (state) => openKey(state.questions[state.index]),
 

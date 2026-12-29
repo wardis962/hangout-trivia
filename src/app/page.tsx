@@ -24,6 +24,7 @@ const ERROR_TEXT: Record<RoomError, string> = {
   BAD_PHASE: "That room already started.",
   PLAYERS_NOT_READY: "Everyone needs to be ready.",
   UNKNOWN_MODE: "Unknown game mode.",
+  TEAM_EMPTY: "Both teams need at least one player.",
 };
 
 export default function HomePage() {

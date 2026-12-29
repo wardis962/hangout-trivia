@@ -4,12 +4,13 @@ import { RUN_FOR_IT } from "@/shared/arena";
 import type { GameModeInfo } from "@/shared/types";
 import { WHERE_IN_JORDAN } from "@/shared/whereInJordan";
 import { play } from "@/lib/sound";
+import { TeamMatchArt } from "@/components/match/matchArt";
 import { ModeIcon, ModePoster } from "./ModeArt";
 
 /** What people ask before they say yes to a game, and the color it goes by. */
 const DETAILS: Record<string, { facts: string[]; button: string; ring: string }> = {
   "no-duplicates": { facts: ["Free for all", "8 rounds", "Typing"], button: "btn-team-b", ring: "border-team-b" },
-  "thirty-seconds": { facts: ["2 teams", "First to win 3 rounds", "Typing"], button: "btn-team-a", ring: "border-team-a" },
+  "hot-potato": { facts: ["Free for all", "6 rounds", "Typing fast"], button: "btn-team-a", ring: "border-team-a" },
   [RUN_FOR_IT]: { facts: ["Free for all", "3 lives", "Running"], button: "btn-leaf", ring: "border-leaf" },
   [WHERE_IN_JORDAN]: { facts: ["Free for all", "8 photos", "Map"], button: "btn-rug", ring: "border-rug" },
   bluff: { facts: ["Free for all", "6 rounds", "Lying"], button: "btn-lilac", ring: "border-lilac" },
@@ -23,6 +24,7 @@ export default function ModePicker({
   isLeader,
   onSelect,
   onStart,
+  onTeamMatch,
 }: {
   modes: GameModeInfo[];
   selectedId: string | null;
@@ -31,19 +33,40 @@ export default function ModePicker({
   /** Shows a game to everyone in the room. */
   onSelect: (modeId: string) => void;
   onStart: (modeId: string) => void;
+  /** Two teams, best of 3, a random game each time. */
+  onTeamMatch: () => void;
 }) {
   const mode = modes.find((m) => m.id === selectedId) ?? modes[0];
   if (!mode) return null;
   const look = DETAILS[mode.id] ?? { facts: [], button: "", ring: "border-ember" };
 
   return (
-    <section className="anim-rise z-20 mx-auto flex min-h-0 w-full max-w-xl flex-col gap-3 px-3 pb-2 sm:max-w-3xl" aria-label="Pick a game">
-      <h2 className="title-pop shrink-0 text-center text-3xl text-ember [@media(max-height:480px)]:sr-only">{isLeader ? "Pick a game" : <><bdi>{leaderName}</bdi> is picking</>}</h2>
+    <section className="anim-rise z-20 mx-auto grid min-h-0 w-full max-w-xl grid-cols-1 grid-rows-[auto_auto_minmax(0,auto)_auto_auto] gap-3 px-3 pb-2 sm:max-w-3xl [@media(max-height:700px)]:grid-rows-[auto_minmax(0,auto)_auto_auto] [@media(max-height:700px)]:gap-2 [@media(max-height:480px)]:grid-cols-2 [@media(max-height:480px)]:grid-rows-[minmax(0,auto)_auto_auto]" aria-label="Pick a game">
+      <h2 className="title-pop text-center text-3xl wrap-anywhere text-ember [@media(max-height:700px)]:sr-only">{isLeader ? "Pick a game" : <><bdi>{leaderName}</bdi> is picking</>}</h2>
 
-      <div className="min-h-0 overflow-y-auto">
+      {/* On a phone held sideways it sits next to Play, where it takes no height. */}
+      <button
+        type="button"
+        disabled={!isLeader}
+        onClick={() => {
+          play("ready");
+          onTeamMatch();
+        }}
+        className={`group relative h-20 overflow-hidden rounded-2xl border-[3px] border-cream bg-team-a text-left text-night outline-none focus-visible:ring-4 focus-visible:ring-cream/60 [@media(max-height:700px)]:h-14 [@media(max-height:480px)]:order-1 [@media(max-height:480px)]:mb-1.5 [@media(max-height:480px)]:h-auto ${
+          isLeader ? "shadow-[0_5px_0_rgb(0_0_0/0.55)] transition-transform active:translate-y-1 active:shadow-none" : ""
+        }`}
+      >
+        <TeamMatchArt className="absolute inset-0 h-full w-full transition-transform duration-200 group-enabled:group-hover:scale-105" />
+        <span className="relative flex h-full w-[60%] flex-col justify-center pl-3">
+          <strong className="text-2xl leading-none font-extrabold [@media(max-height:700px)]:text-xl [@media(max-height:700px)]:leading-none">Team Match</strong>
+          <span className="mt-1 text-xs leading-tight font-bold sm:text-sm [@media(max-height:700px)]:mt-0.5 [@media(max-height:700px)]:text-[0.7rem] [@media(max-height:700px)]:leading-tight">2 teams, best of 3, surprise games</span>
+        </span>
+      </button>
+
+      <div className="min-h-0 overflow-y-auto [@media(max-height:480px)]:col-span-2">
         {/* Keyed, so a newly picked game pops in for everyone. */}
         <article key={mode.id} className={`card anim-swap overflow-hidden sm:flex !border-[3px] ${look.ring}`} aria-live="polite">
-          <div className="relative h-[clamp(5rem,calc(40dvh-10.5rem),12rem)] shrink-0 sm:h-auto sm:w-1/2">
+          <div className="relative h-[clamp(5rem,calc(40dvh-10.5rem),12rem)] shrink-0 [@media(max-height:700px)_and_(max-width:639px)]:h-20 sm:h-auto sm:w-1/2">
             <ModePoster modeId={mode.id} className="absolute inset-0 h-full w-full" />
           </div>
           <div className="flex flex-col gap-1.5 px-4 pt-3 pb-4 sm:min-h-44 sm:justify-center [@media(max-height:480px)]:min-h-32 [@media(max-height:480px)]:py-2">
@@ -60,7 +83,7 @@ export default function ModePicker({
         </article>
       </div>
 
-      <div className="grid shrink-0 grid-cols-3 gap-2 sm:grid-cols-6">
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 [@media(max-height:480px)]:col-span-2">
         {modes.map((m) => {
           const on = m.id === mode.id;
           return (
@@ -86,11 +109,11 @@ export default function ModePicker({
       </div>
 
       {isLeader ? (
-        <button type="button" className={`btn btn-lg mb-1.5 w-full shrink-0 !whitespace-normal ${look.button}`} onClick={() => onStart(mode.id)}>
+        <button type="button" className={`btn btn-lg mb-1.5 w-full !whitespace-normal [@media(max-height:480px)]:order-2 ${look.button}`} onClick={() => onStart(mode.id)}>
           Play {mode.name}
         </button>
       ) : (
-        <p className="shrink-0 text-center text-sm font-bold text-muted">The game starts when <bdi>{leaderName}</bdi> presses Play.</p>
+        <p className="text-center text-sm font-bold text-muted [@media(max-height:480px)]:order-2 [@media(max-height:480px)]:self-center">The game starts when <bdi>{leaderName}</bdi> presses Play.</p>
       )}
     </section>
   );

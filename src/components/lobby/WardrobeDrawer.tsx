@@ -34,6 +34,7 @@ const RARITY: Record<Rarity, { label: string; text: string }> = {
   rare: { label: "Rare", text: "text-leaf" },
   epic: { label: "Epic", text: "text-[#c79bff]" },
   legendary: { label: "Legendary", text: "text-ember" },
+  jordan: { label: "Jordan special", text: "text-[#ff8b94]" },
 };
 
 const tile = (on: boolean, ring: string): string =>
@@ -183,7 +184,7 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
               ) : isOwned ? (
                 `Wear ${picked.name}`
               ) : missing > 0 ? (
-                `${missing} more coins needed`
+                `${missing} more ${missing === 1 ? "coin" : "coins"} needed`
               ) : (
                 <>
                   Buy {picked.name} for <CoinIcon /> {picked.price}

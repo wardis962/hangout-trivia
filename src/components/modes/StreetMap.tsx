@@ -57,6 +57,12 @@ interface StreetMapProps {
   onPick?: (pin: Pin) => void;
 }
 
+/**
+ * How close the map goes at the reveal. One level closer is four times as many new streets to load,
+ * and by then the next photo is already waiting.
+ */
+const ANSWER_ZOOM = 13;
+
 /** One live map for the whole game: making a new one every round would be slow. */
 export default function StreetMap({ mapId, round, pins, answer, onPick }: StreetMapProps) {
   const box = useRef<HTMLDivElement>(null);
@@ -123,7 +129,7 @@ export default function StreetMap({ mapId, round, pins, answer, onPick }: Street
     const all = new LngLatBounds([target.lon, target.lat], [target.lon, target.lat]);
     for (const p of pins) all.extend([p.pin.lon, p.pin.lat]);
     // Room for the photo and the names above the pins.
-    map.fitBounds(all, { padding: { top: Math.min(210, map.getContainer().clientHeight * 0.4), bottom: 45, left: 60, right: 60 }, maxZoom: 15, duration: 1300 });
+    map.fitBounds(all, { padding: { top: Math.min(210, map.getContainer().clientHeight * 0.4), bottom: 45, left: 60, right: 60 }, maxZoom: ANSWER_ZOOM, duration: 700 });
     // Only when the answer comes out: the pins do not change after that.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, ready, revealed, round]);

@@ -1,7 +1,7 @@
 // Cosmetics catalog. Ids are what travels over the wire and into localStorage.
 // Owned items are one flat list of ids, so ids must be unique across kinds ("none" is free everywhere).
 
-export type Rarity = "common" | "rare" | "epic" | "legendary";
+export type Rarity = "common" | "rare" | "epic" | "legendary" | "jordan";
 
 export interface CosmeticItem {
   id: string;
@@ -47,6 +47,14 @@ export const CHARACTERS: readonly CharacterItem[] = [
     rarity: "legendary",
     tagline: "Luck is on its side. All six.",
     perks: ["Sky-drop entrance", "Tumbles as it walks", "Prismatic edges and aura", "Shockwave win show"],
+  },
+  {
+    id: "nashmi",
+    name: "Nashmi",
+    price: 700,
+    rarity: "jordan",
+    tagline: "Coffee first, then he wins. يا هلا",
+    perks: ["Fixes his shemagh", "Swings his masbaha", "Strokes his beard to think", "Dances dabke when he wins"],
   },
 ];
 
@@ -94,7 +102,8 @@ const CATALOG: Record<CosmeticKind, readonly CosmeticItem[]> = {
 
 export const COSMETIC_KINDS: readonly CosmeticKind[] = ["character", "color", "hat", "face"];
 export const DEFAULT_EQUIPPED: Equipped = { character: "ember", color: "orange", hat: "none", face: "none" };
-export const STARTING_COINS = 500;
+/** Enough for one small thing. */
+export const STARTING_COINS = 100;
 
 /** Everyone owns every free item. */
 export const FREE_ITEM_IDS: readonly string[] = Array.from(

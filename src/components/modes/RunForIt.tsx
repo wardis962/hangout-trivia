@@ -1,16 +1,13 @@
 "use client";
 
 import { useEffect } from "react";
-import type { PlayerPublic, RunForItView } from "@/shared/types";
+import type { RunForItView } from "@/shared/types";
 import { play, playTension, vibrate } from "@/lib/sound";
 import { useCountdownTicks } from "@/lib/useCountdownTicks";
-import Confetti from "@/components/ui/Confetti";
 import Splash from "@/components/ui/Splash";
 import { DROP_BREAK_AT, FALL_HANG } from "@/components/lobby/stage";
 import TimerBar from "./TimerBar";
 import { ZONE_COLORS, ZONE_LETTERS } from "./zones";
-
-const MEDALS = ["🥇", "🥈", "🥉"];
 
 /** One soundtrack per stage, timed to the animation. */
 function useStageSounds(view: RunForItView, playerId: string): void {
@@ -38,9 +35,6 @@ function useStageSounds(view: RunForItView, playerId: string): void {
       }
       if (iFell) later(DROP_BREAK_AT, () => vibrate([60, 40, 60, 40, 260]));
       else if ((view.lives[playerId] ?? 0) > 0) later(DROP_BREAK_AT + 0.15, () => play("correct"));
-    } else if (stage === "results") {
-      const mine = view.scores.find((s) => s.playerId === playerId);
-      play(mine && mine.score === view.scores[0].score ? "fanfare" : "win");
     }
     return () => {
       timers.forEach(clearTimeout);
@@ -65,63 +59,15 @@ function Hearts({ left, max }: { left: number; max: number }) {
 
 interface RunForItProps {
   view: RunForItView;
-  players: PlayerPublic[];
   playerId: string;
-  isLeader: boolean;
-  onBackToLobby: () => void;
 }
 
-export default function RunForIt({ view, players, playerId, isLeader, onBackToLobby }: RunForItProps) {
+export default function RunForIt({ view, playerId }: RunForItProps) {
   useStageSounds(view, playerId);
   useCountdownTicks(`${view.round}-${view.stage}`, view.msLeft, view.stage === "run");
-  const name = (id: string): string => players.find((p) => p.playerId === id)?.nickname ?? "Left";
   const myLives = view.lives[playerId] ?? 0;
   const standing = Object.values(view.lives).filter((n) => n > 0).length;
   const iFell = view.fell.includes(playerId);
-
-  if (view.stage === "results") {
-    const best = view.scores[0]?.score;
-    // More than one when the questions ran out before the players did.
-    const winners = view.scores.filter((s) => s.score === best && (view.lives[s.playerId] ?? 0) > 0);
-    const iWon = winners.some((s) => s.playerId === playerId);
-    return (
-      <>
-        {iWon && <Confetti />}
-        <section className="card anim-rise z-20 mx-3 flex max-h-[50dvh] flex-col gap-2.5 p-3">
-          <h2 className="title-pop text-center text-3xl text-ember">
-            {winners.length === 1 ? `${name(winners[0].playerId)} ${winners[0].playerId === playerId ? "(you) " : ""}survived!` : winners.length > 1 ? "It's a tie!" : "Game over"}
-          </h2>
-          <ol className="flex min-h-0 flex-col gap-1.5 overflow-y-auto">
-            {view.scores.map((s) => {
-              const place = view.scores.findIndex((other) => other.score === s.score);
-              return (
-                <li
-                  key={s.playerId}
-                  className={`flex shrink-0 items-center gap-2 rounded-2xl px-3 py-1.5 font-extrabold ${
-                    place === 0 ? "bg-ember/20 ring-2 ring-ember ring-inset" : "bg-black/25"
-                  }`}
-                >
-                  <span className="w-7 text-center">{MEDALS[place] ?? place + 1}</span>
-                  <span dir="auto" className="flex-1 truncate">
-                    {name(s.playerId)}
-                    {s.playerId === playerId ? " (you)" : ""}
-                  </span>
-                  <span className="text-sm text-muted">{Math.floor(s.score / 100)} right</span>
-                </li>
-              );
-            })}
-          </ol>
-          {isLeader ? (
-            <button className="btn btn-lg w-full shrink-0" onClick={onBackToLobby}>
-              Back to the lounge
-            </button>
-          ) : (
-            <p className="text-center text-sm font-bold text-muted">Waiting for the leader...</p>
-          )}
-        </section>
-      </>
-    );
-  }
 
   return (
     <>

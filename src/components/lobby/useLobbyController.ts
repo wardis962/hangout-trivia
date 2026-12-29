@@ -29,10 +29,13 @@ export interface LobbyController {
   targetsRef: MutableRefObject<Map<string, Vec2>>;
   /** Puts a player somewhere at once. */
   place: (playerId: string, spot: Vec2) => void;
+  /** Somebody pushed me: slides me there, whatever the joystick says. */
+  shove: (to: Vec2) => void;
 }
 
 /** How long after the freeze the server's word on where I stand has surely arrived. */
 const SETTLE_MS = 600;
+const SHOVE_MS = 300;
 
 const KEY_DIRS: Record<string, Vec2> = {
   ArrowUp: { x: 0, y: -1 },
@@ -73,6 +76,10 @@ export function useLobbyController(
   const serverPosRef = useRef<Vec2 | null>(null);
   const setJoystick = useCallback((x: number, y: number) => {
     joystickRef.current = { x, y };
+  }, []);
+  const shoveRef = useRef<(Vec2 & { until: number }) | null>(null);
+  const shove = useCallback((to: Vec2) => {
+    shoveRef.current = { x: to.x, y: to.y, until: performance.now() + SHOVE_MS };
   }, []);
   const seededRef = useRef(false);
   const keysRef = useRef<Set<string>>(new Set());
@@ -171,7 +178,17 @@ export function useLobbyController(
         iy /= len;
       }
 
-      if (len > 0 && !frozenRef.current) {
+      const push = shoveRef.current;
+      if (push) {
+        const k = now >= push.until ? 1 : 1 - Math.exp(-14 * dt);
+        myPosRef.current.x += (push.x - myPosRef.current.x) * k;
+        myPosRef.current.y += (push.y - myPosRef.current.y) * k;
+        if (k === 1) {
+          shoveRef.current = null;
+          // Said again: a step from before the push may have reached the server after it.
+          sentPos = { x: NaN, y: NaN };
+        }
+      } else if (len > 0 && !frozenRef.current) {
         const x = myPosRef.current.x + ix * MOVE_SPEED * dt;
         const y = myPosRef.current.y + iy * MOVE_SPEED * dt;
         const next = inArena ? clampToArena(x, y) : moveWithCollision(myPosRef.current, { x, y });
@@ -189,7 +206,7 @@ export function useLobbyController(
         myPosRef.current.y += (judged.y - myPosRef.current.y) * k;
       }
 
-      if (!frozenRef.current && now - lastSent >= SYNC_INTERVAL_MS) {
+      if (!frozenRef.current && !shoveRef.current && now - lastSent >= SYNC_INTERVAL_MS) {
         const { x, y } = myPosRef.current;
         // Said again while the server is behind: its speed limit may have cut the last step short.
         const behind = inArena && judged !== null && Math.hypot(judged.x - x, judged.y - y) > 0.05;
@@ -218,8 +235,9 @@ export function useLobbyController(
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
       keys.clear();
+      shoveRef.current = null;
     };
   }, [active, playerId, inArena]);
 
-  return { setJoystick, myPosRef, targetsRef, place };
+  return { setJoystick, myPosRef, targetsRef, place, shove };
 }

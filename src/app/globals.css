@@ -386,3 +386,104 @@ body {
 .street-map .maplibregl-ctrl-attrib a {
   color: inherit;
 }
+
+/* Podium: the show at the end of a game. The card is below the picture, or beside it on a wide screen
+   (the camera in components/podium/camera.ts uses the same sizes). */
+.podium {
+  container: podium / size;
+}
+.podium-card {
+  position: absolute;
+  inset-inline: 0.5rem;
+  bottom: max(0.5rem, env(safe-area-inset-bottom));
+  max-height: calc(50% - 0.5rem);
+}
+.podium-caption {
+  position: absolute;
+  inset-inline: 0.75rem;
+  bottom: 13%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.podium-badges {
+  justify-content: center;
+}
+.podium-shade {
+  background: linear-gradient(to top, rgb(0 0 0 / 0.85), transparent 45%);
+}
+@container podium (min-aspect-ratio: 105 / 100) {
+  .podium-caption {
+    inset-inline: 5% auto;
+    bottom: 18%;
+    width: 36%;
+    align-items: flex-start;
+    text-align: start;
+  }
+  .podium-badges {
+    justify-content: flex-start;
+  }
+  .podium-shade {
+    background: linear-gradient(to right, rgb(0 0 0 / 0.75), transparent 50%);
+  }
+  .podium-card {
+    inset-inline: auto 0.75rem;
+    top: 50%;
+    bottom: auto;
+    translate: 0 -50%;
+    width: calc(min(420px, 44cqw) - 0.75rem);
+    max-height: calc(100% - 1rem);
+  }
+}
+/* Small phones: every line of the ranking counts. */
+@container podium (max-height: 600px) {
+  .podium-card {
+    gap: 0.3rem;
+    padding: 0.5rem 0.75rem;
+  }
+  .podium-card .btn {
+    padding-block: 0.55rem;
+  }
+}
+/* Black bars above and below, like in a film. They leave when the lights go on. */
+.podium-bars::before,
+.podium-bars::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: 7%;
+  background: #060305;
+  transition: transform 700ms ease-in-out;
+}
+.podium-bars::before {
+  top: 0;
+}
+.podium-bars::after {
+  bottom: 0;
+}
+.podium-bars-off::before {
+  transform: translateY(-101%);
+}
+.podium-bars-off::after {
+  transform: translateY(101%);
+}
+/* Only a fade, so it is also fine for people who asked for less motion. */
+.podium-fade {
+  animation: podium-fade 500ms ease-out both;
+}
+@keyframes podium-fade {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes podium-card-in {
+  from {
+    transform: translateY(105%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .podium-card {
+    animation: podium-card-in 520ms cubic-bezier(0.2, 1.15, 0.4, 1) both;
+  }
+}

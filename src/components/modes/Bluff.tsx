@@ -6,7 +6,7 @@ import { ANSWER_MAX_LENGTH, type BluffView, type PlayerPublic } from "@/shared/t
 import { play, vibrate } from "@/lib/sound";
 import { useCountdownTicks } from "@/lib/useCountdownTicks";
 import Splash from "@/components/ui/Splash";
-import FinalScores from "./FinalScores";
+import NextButton from "./NextButton";
 import TimerBar from "./TimerBar";
 
 /** Sounds for what just changed. Silent for the first view, so a rejoin never replays anything. */
@@ -32,7 +32,6 @@ function useGameSounds(view: BluffView): void {
     }
     if (view.stage === "write" || view.stage === "vote") play("whoosh");
     if (view.stage === "reveal") play("drumroll");
-    if (view.stage === "results") play("win");
   }, [view]);
 }
 
@@ -170,22 +169,17 @@ interface BluffProps {
   view: BluffView;
   players: PlayerPublic[];
   playerId: string;
-  isLeader: boolean;
   onSubmit: (text: string) => void;
   onVote: (option: number) => void;
-  onBackToLobby: () => void;
+  onNext: () => void;
 }
 
-export default function Bluff({ view, players, playerId, isLeader, onSubmit, onVote, onBackToLobby }: BluffProps) {
+export default function Bluff({ view, players, playerId, onSubmit, onVote, onNext }: BluffProps) {
   const name = (id: string): string => (id === playerId ? "you" : (players.find((p) => p.playerId === id)?.nickname ?? "someone who left"));
   const waiting = view.stage === "write" ? view.myLie === null : view.stage === "vote" && view.myVote === null;
 
   useGameSounds(view);
   useCountdownTicks(`${view.round}-${view.stage}`, view.msLeft, waiting);
-
-  if (view.stage === "results") {
-    return <FinalScores scores={view.scores} players={players} playerId={playerId} isLeader={isLeader} onBackToLobby={onBackToLobby} />;
-  }
 
   const myScore = view.scores.find((s) => s.playerId === playerId)?.score ?? 0;
   const gained = view.gained.find((g) => g.playerId === playerId)?.points ?? 0;
@@ -226,6 +220,15 @@ export default function Bluff({ view, players, playerId, isLeader, onSubmit, onV
           ))}
         {view.stage === "vote" && <VoteList view={view} onVote={onVote} />}
         {view.stage === "reveal" && <Reveal view={view} name={name} />}
+        {view.stage === "reveal" && (
+          <NextButton
+            nextIds={view.nextIds}
+            playerId={playerId}
+            total={players.filter((p) => p.connected).length}
+            onNext={onNext}
+            className={view.truth === null ? "invisible" : ""}
+          />
+        )}
         {view.stage !== "reveal" && (
           <p className="text-center text-sm font-bold text-muted">
             {view.doneIds.length}/{view.scores.length} {view.stage === "write" ? "lies ready" : "picked"}

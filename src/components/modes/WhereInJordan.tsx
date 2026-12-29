@@ -8,7 +8,7 @@ import type { Pin } from "@/shared/whereInJordan";
 import { play } from "@/lib/sound";
 import { useCountdownTicks } from "@/lib/useCountdownTicks";
 import { ItemIcon } from "@/components/lobby/WardrobeArt";
-import Confetti from "@/components/ui/Confetti";
+import NextButton from "./NextButton";
 import TimerBar from "./TimerBar";
 
 // The map needs the browser, and nobody else should have to download it.
@@ -70,12 +70,11 @@ interface WhereInJordanProps {
   view: WhereInJordanView;
   players: PlayerPublic[];
   playerId: string;
-  isLeader: boolean;
   onPin: (action: PinAction) => void;
-  onBackToLobby: () => void;
+  onNext: () => void;
 }
 
-export default function WhereInJordan({ view, players, playerId, isLeader, onPin, onBackToLobby }: WhereInJordanProps) {
+export default function WhereInJordan({ view, players, playerId, onPin, onNext }: WhereInJordanProps) {
   const { stage, map, answer } = view;
   // Shown at once, without waiting for the server. Counts for its own round only.
   const [dropped, setDropped] = useState<{ round: number; pin: Pin } | null>(null);
@@ -84,13 +83,11 @@ export default function WhereInJordan({ view, players, playerId, isLeader, onPin
   const canMove = stage === "guess" && !locked;
   const playing = view.scores.some((s) => s.playerId === playerId);
   const mine = view.guesses.find((g) => g.playerId === playerId);
-  const name = (id: string): string => players.find((p) => p.playerId === id)?.nickname ?? "Left";
   useCountdownTicks(`${view.round}-${stage}`, view.msLeft, canMove);
 
   useEffect(() => {
     if (stage === "guess") play("whoosh");
     else if (stage === "reveal") play(mine && mine.points >= 50 ? "correct" : "reject");
-    else play(view.scores[0]?.playerId === playerId ? "fanfare" : "win");
     // Once per stage: later views of the same stage must not replay anything.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, view.round]);
@@ -99,38 +96,6 @@ export default function WhereInJordan({ view, players, playerId, isLeader, onPin
     setDropped({ round: view.round, pin: spot });
     play("tap");
     onPin({ ...spot, lock: false });
-  }
-
-  if (stage === "results") {
-    const best = view.scores[0]?.score ?? 0;
-    const winners = view.scores.filter((s) => s.score === best && best > 0);
-    return (
-      <section className="card anim-rise z-20 mx-auto mt-2 flex max-h-[85%] w-[calc(100%-1.5rem)] max-w-xl flex-col gap-3 p-4">
-        {winners.some((s) => s.playerId === playerId) && <Confetti />}
-        <h2 className="title-pop text-center text-3xl text-ember">
-          {winners.length === 1 ? <><bdi>{name(winners[0].playerId)}</bdi> knows Jordan best!</> : winners.length > 1 ? "It's a tie!" : "Everyone got lost!"}
-        </h2>
-        <ol className="flex min-h-0 flex-col gap-1.5 overflow-y-auto">
-          {view.scores.map((s) => {
-            const p = players.find((x) => x.playerId === s.playerId);
-            const place = view.scores.findIndex((o) => o.score === s.score) + 1;
-            return (
-              <li key={s.playerId} className={`flex shrink-0 items-center gap-3 rounded-2xl px-3 py-1.5 font-extrabold ${place === 1 ? "bg-ember/20 ring-2 ring-ember ring-inset" : "bg-black/25"}`}>
-                <span className="w-5 text-center text-muted">{place}</span>
-                {p && <ItemIcon kind="character" id={p.equipped.character} color={findColor(p.equipped.color)?.hex ?? "#ff8a2b"} className="h-9 w-9 shrink-0" />}
-                <span dir="auto" className="min-w-0 flex-1 truncate">{name(s.playerId)}{s.playerId === playerId ? " (you)" : ""}</span>
-                <span className="text-ember">{s.score}</span>
-              </li>
-            );
-          })}
-        </ol>
-        {isLeader ? (
-          <button className="btn btn-lg w-full shrink-0" onClick={onBackToLobby}>Back to the lounge</button>
-        ) : (
-          <p className="text-center text-sm font-bold text-muted">Waiting for the leader...</p>
-        )}
-      </section>
-    );
   }
 
   const me = players.find((p) => p.playerId === playerId);
@@ -183,6 +148,9 @@ export default function WhereInJordan({ view, players, playerId, isLeader, onPin
           <a href={answer.source} target="_blank" rel="noreferrer" className="w-fit max-w-full truncate text-[0.7rem] text-muted underline">
             {answer.credit}
           </a>
+          {stage === "reveal" && playing && (
+            <NextButton nextIds={view.nextIds} playerId={playerId} total={players.filter((p) => p.connected).length} onNext={onNext} className="mt-1" />
+          )}
         </div>
       ) : (
         <div className="flex shrink-0 flex-col gap-2 pb-1">

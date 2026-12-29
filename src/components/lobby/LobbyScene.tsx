@@ -10,6 +10,7 @@ import { LabelLayer } from "./Label";
 import Avatar, { type Performance } from "./Avatar";
 import Room, { type RoomProps } from "./Room";
 import { DROP_BREAK_AT, PER_ROW, ROW_GAP, SPOT_GAP, STAGE_Y } from "./stage";
+import type { SlapAct } from "./useSlaps";
 import type { LobbyController } from "./useLobbyController";
 
 /** Fixed-angle orthographic camera that follows the local player, stopping near the walls. */
@@ -75,6 +76,9 @@ interface LobbySceneProps {
   performances: ReadonlyMap<string, Performance>;
   /** Set while Run For It! is on: its arena replaces the lounge. */
   arena: RunForItView | null;
+  slaps: ReadonlyMap<string, SlapAct>;
+  /** Set while people can slap each other. */
+  onSlap?: (playerId: string) => void;
 }
 
 export default function LobbyScene({
@@ -84,6 +88,8 @@ export default function LobbyScene({
   stations,
   performances,
   arena,
+  slaps,
+  onSlap,
 }: LobbySceneProps) {
   const labels = useRef<HTMLDivElement>(null);
   return (
@@ -115,6 +121,8 @@ export default function LobbyScene({
               isMe={p.playerId === playerId}
               controller={controller}
               performance={performances.get(p.playerId)}
+              slap={slaps.get(p.playerId)}
+              onSlap={onSlap}
             />
           ))}
         </LabelLayer>

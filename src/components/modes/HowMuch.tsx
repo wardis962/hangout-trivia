@@ -7,8 +7,8 @@ import type { HowMuchView, PlayerPublic } from "@/shared/types";
 import { play } from "@/lib/sound";
 import { useCountdownTicks } from "@/lib/useCountdownTicks";
 import { ItemIcon } from "@/components/lobby/WardrobeArt";
-import Confetti from "@/components/ui/Confetti";
 import { CheckIcon } from "@/components/ui/icons";
+import NextButton from "./NextButton";
 import TimerBar from "./TimerBar";
 
 /** Everyone looks at the guesses this long before the real number lands. Matches the drumroll. */
@@ -181,13 +181,12 @@ interface HowMuchProps {
   view: HowMuchView;
   players: PlayerPublic[];
   playerId: string;
-  isLeader: boolean;
   /** Sends what was typed. The server turns it into a number. */
   onSubmit: (text: string) => void;
-  onBackToLobby: () => void;
+  onNext: () => void;
 }
 
-export default function HowMuch({ view, players, playerId, isLeader, onSubmit, onBackToLobby }: HowMuchProps) {
+export default function HowMuch({ view, players, playerId, onSubmit, onNext }: HowMuchProps) {
   const { stage, unit, answer } = view;
   const playing = view.scores.some((s) => s.playerId === playerId);
   const mine = view.guesses.find((g) => g.playerId === playerId);
@@ -197,8 +196,7 @@ export default function HowMuch({ view, players, playerId, isLeader, onSubmit, o
 
   useEffect(() => {
     if (stage === "guess") play("whoosh");
-    else if (stage === "results") play(view.scores[0]?.playerId === playerId ? "fanfare" : "win");
-    else {
+    else if (stage === "reveal") {
       play("drumroll");
       const verdict = mine && (mine.closest || mine.points >= 50) ? "correct" : "reject";
       const timer = setTimeout(() => play(verdict), SUSPENSE_MS);
@@ -207,37 +205,6 @@ export default function HowMuch({ view, players, playerId, isLeader, onSubmit, o
     // Once per stage: later views of the same stage must not replay anything.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, view.round]);
-
-  if (stage === "results") {
-    const best = view.scores[0]?.score ?? 0;
-    const winners = view.scores.filter((s) => s.score === best && best > 0);
-    return (
-      <section className="card anim-rise z-20 mx-auto mt-2 flex max-h-[85%] w-[calc(100%-1.5rem)] max-w-xl flex-col gap-3 p-4">
-        {winners.some((s) => s.playerId === playerId) && <Confetti />}
-        <h2 className="title-pop text-center text-3xl text-ember">
-          {winners.length === 1 ? <><bdi>{name(winners[0].playerId)}</bdi> guesses best!</> : winners.length > 1 ? "It's a tie!" : "Nobody was even close!"}
-        </h2>
-        <ol className="flex min-h-0 flex-col gap-1.5 overflow-y-auto">
-          {view.scores.map((s) => {
-            const place = view.scores.findIndex((o) => o.score === s.score) + 1;
-            return (
-              <li key={s.playerId} className={`flex shrink-0 items-center gap-3 rounded-2xl px-3 py-1.5 font-extrabold ${place === 1 ? "bg-ember/20 ring-2 ring-ember ring-inset" : "bg-black/25"}`}>
-                <span className="w-5 text-center text-muted">{place}</span>
-                <Buddy player={byId(s.playerId)} className="h-9 w-9 shrink-0" />
-                <span dir="auto" className="min-w-0 flex-1 truncate text-left">{name(s.playerId)}{s.playerId === playerId ? " (you)" : ""}</span>
-                <span className="text-ember">{s.score}</span>
-              </li>
-            );
-          })}
-        </ol>
-        {isLeader ? (
-          <button className="btn btn-lg w-full shrink-0" onClick={onBackToLobby}>Back to the lounge</button>
-        ) : (
-          <p className="text-center text-sm font-bold text-muted">Waiting for the leader...</p>
-        )}
-      </section>
-    );
-  }
 
   const top = (
     <div className="flex shrink-0 items-center justify-between gap-2 sm:col-start-2">
@@ -322,6 +289,9 @@ export default function HowMuch({ view, players, playerId, isLeader, onSubmit, o
             </li>
           ))}
         </ol>
+        {stage === "reveal" && playing && (
+          <NextButton nextIds={view.nextIds} playerId={playerId} total={players.filter((p) => p.connected).length} onNext={onNext} />
+        )}
       </div>
     </section>
   );

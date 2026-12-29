@@ -1,9 +1,26 @@
 import type { GameModeInfo, GameView, PlayerPosition, PlayerPublic } from "../../shared/types";
+import type { Teams } from "../../shared/teamMatch";
 import type { Seen } from "../questionHistory";
 
 export interface ModeResult {
   playerId: string;
   score: number;
+}
+
+export interface ModeOptions {
+  /** Set in a Team Match. Without it everyone plays for themselves. */
+  teams?: Teams;
+  /** Fewer rounds, for a game that is one of several. */
+  short?: boolean;
+}
+
+/** What `mode:next` hands to `handleAction`: this player has seen enough of the reveal. */
+export const NEXT = Symbol("next");
+
+/** True once everyone who plays and is online wants to move on. */
+export function allWantNext(nextIds: ReadonlySet<string>, playerIds: readonly string[], connectedIds: ReadonlySet<string>): boolean {
+  const here = playerIds.filter((id) => connectedIds.has(id));
+  return here.length > 0 && here.every((id) => nextIds.has(id));
 }
 
 /**
@@ -17,7 +34,7 @@ export interface ModeResult {
 export interface GameModeHandler<S = unknown, A = unknown> {
   readonly info: GameModeInfo;
   /** `history` holds the questions each of these players was shown in earlier matches. */
-  init(players: PlayerPublic[], options: Record<string, unknown>, nowMs: number, history?: readonly Seen[]): S;
+  init(players: PlayerPublic[], options: ModeOptions, nowMs: number, history?: readonly Seen[]): S;
   handleAction(state: S, playerId: string, action: A, nowMs: number): S;
   /** `positions` is where everyone stands right now, for modes played on foot. */
   tick(
@@ -28,6 +45,10 @@ export interface GameModeHandler<S = unknown, A = unknown> {
   ): S;
   isComplete(state: S): boolean;
   getResults(state: S): ModeResult[];
+  /** The score of a very good game. Coins and MVPs are measured against it, so it has to fit the rounds played. */
+  fullScore(state: S): number;
+  /** What the best player of this game may call themselves. */
+  readonly title: string;
   /** The only thing clients ever see. Must not leak answers before the reveal. */
   getView(state: S, playerId: string, nowMs: number): GameView;
   /** The question on screen now. Modes that have this get it remembered for everyone playing. */

@@ -1,9 +1,9 @@
 import type { GameModeInfo } from "../../shared/types";
 import { bluff } from "./bluff";
+import { hotPotato } from "./hotPotato";
 import { howMuch } from "./howMuch";
 import { noDuplicates } from "./noDuplicates";
 import { runForIt } from "./runForIt";
-import { thirtySeconds } from "./thirtySeconds";
 import type { GameModeHandler } from "./types";
 import { whereInJordan } from "./whereInJordan";
 
@@ -25,7 +25,7 @@ export function listModeInfo(): GameModeInfo[] {
 }
 
 registerMode(noDuplicates);
-registerMode(thirtySeconds);
+registerMode(hotPotato);
 registerMode(runForIt);
 registerMode(whereInJordan);
 registerMode(bluff);

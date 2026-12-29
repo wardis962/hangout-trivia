@@ -3,12 +3,15 @@
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { IcosahedronGeometry, Material, Mesh, type Group } from "three";
+import { SLAP_REACH } from "@/shared/slap";
 import type { PlayerPublic } from "@/shared/types";
 import CharacterModel from "./characters";
+import { GLOVE } from "./characters/glove";
 import type { Motion, Pose } from "./characters/motion";
 import { Particles } from "./characters/parts";
 import Label from "./Label";
 import { DROP_BREAK_AT, FALL_HANG } from "./stage";
+import type { SlapAct } from "./useSlaps";
 import type { LobbyController } from "./useLobbyController";
 
 /** Stable small hash, used to put players out of step with each other. */
@@ -62,23 +65,42 @@ const BUBBLE_TONES = {
   bad: "bg-rug text-cream shadow-[0_3px_0_var(--color-rug-deep)]",
 };
 
+const SLAP_BUBBLES: Record<SlapAct["role"], { text: string; tone: Performance["tone"] } | null> = {
+  slap: null,
+  miss: { text: "Too far!", tone: "neutral" },
+  slapped: { text: "OUCH!", tone: "bad" },
+};
+
+/** The glove comes round from one side to the other in this many seconds. */
+const SWING = 0.26;
+
 interface AvatarProps {
   player: PlayerPublic;
   isMe: boolean;
   controller: LobbyController;
   performance?: Performance;
+  slap?: SlapAct;
+  onSlap?: (playerId: string) => void;
 }
 
-export default function Avatar({ player, isMe, controller, performance }: AvatarProps) {
+export default function Avatar({ player, isMe, controller, performance, slap, onSlap }: AvatarProps) {
   const groupRef = useRef<Group>(null);
   const bodyRef = useRef<Group>(null);
   const placedRef = useRef(false);
   // One-off animations: a hop when readying up, a spin when changing outfit.
   const look = Object.values(player.equipped).join("/");
+  // A hat on top of the shemagh would hide behind the name.
+  const tall = player.equipped.character === "nashmi" && player.equipped.hat !== "none";
   const seenRef = useRef({ look, ready: player.ready });
   const hopRef = useRef(0);
   const spinRef = useRef(0);
   const motionRef = useRef<Motion>({ moving: false, pose: "idle", offset: (hash(player.playerId) % 1000) / 37 });
+
+  const gloveRef = useRef<Group>(null);
+  /** The hand next to the name of anybody I can reach. */
+  const handRef = useRef<HTMLSpanElement>(null);
+  const slapRef = useRef({ id: 0, at: 0 });
+  const bubble = performance ? performance.bubble && { text: performance.bubble, tone: performance.tone } : slap ? SLAP_BUBBLES[slap.role] : null;
 
   const shadowRef = useRef<Mesh>(null);
   const tagRef = useRef<Group>(null);
@@ -122,6 +144,7 @@ export default function Avatar({ player, isMe, controller, performance }: Avatar
       body.rotation.y += diff * Math.min(1, dt * 12);
     }
     body.position.y = 0;
+    body.position.z = 0;
 
     const seen = seenRef.current;
     if (seen.look !== look) spinRef.current = 1;
@@ -179,6 +202,35 @@ export default function Avatar({ player, isMe, controller, performance }: Avatar
       body.position.y = -5 * (1 - up) + 0.45 + Math.sin(clock.elapsedTime * 2.4 + motionRef.current.offset) * 0.14;
       size = 0.8;
     } else body.position.x = 0;
+
+    if (slap) {
+      if (slapRef.current.id !== slap.id) slapRef.current = { id: slap.id, at: clock.elapsedTime };
+      const p = clock.elapsedTime - slapRef.current.at;
+      if (slap.role === "slapped") {
+        const t = Math.min(1, p / 0.75);
+        body.rotation.y = slap.angle + (1 - (1 - t) ** 2) * Math.PI * 4;
+        body.position.y += Math.sin(t * Math.PI) * 0.75;
+        squash = 1 + Math.sin(t * Math.PI) * 0.15;
+        // Still dizzy after landing.
+        if (t === 1) body.rotation.z = Math.sin(p * 11) * 0.22 * Math.max(0, 1.5 - p);
+        pose = "panic";
+      } else {
+        if (p < 0.6) body.rotation.y = slap.angle;
+        // Leans into it.
+        const lunge = Math.sin(Math.min(1, p / 0.4) * Math.PI) * 0.35;
+        body.position.x += Math.sin(body.rotation.y) * lunge;
+        body.position.z += Math.cos(body.rotation.y) * lunge;
+      }
+      if (gloveRef.current) {
+        gloveRef.current.visible = p < SWING + 0.12;
+        gloveRef.current.rotation.y = 1.5 - Math.min(1, p / SWING) ** 1.5 * 2.7;
+      }
+    }
+    if (handRef.current) {
+      const me = controller.myPosRef.current;
+      const near = Math.hypot(me.x - group.position.x, me.y - group.position.z) <= SLAP_REACH;
+      handRef.current.style.display = near ? "inline" : "none";
+    }
     body.scale.set(size / Math.sqrt(squash), size * squash, size / Math.sqrt(squash));
     if (shadowRef.current) {
       shadowRef.current.visible =
@@ -203,32 +255,58 @@ export default function Avatar({ player, isMe, controller, performance }: Avatar
         <Haunted key={fate === "ghost" ? "ghost" : "alive"} on={fate === "ghost"}>
           <CharacterModel equipped={player.equipped} motion={motionRef} />
         </Haunted>
+        {slap && slap.role !== "slapped" && (
+          <group ref={gloveRef} position={[0, 1, 0]} visible={false}>
+            <mesh geometry={GLOVE} position={[0, 0, 0.95]} scale={3.4}>
+              <meshStandardMaterial vertexColors roughness={0.6} />
+            </mesh>
+          </group>
+        )}
       </group>
+      {onSlap && !isMe && (
+        // Bigger than the character, for thumbs. Drawn by nobody, but it can be tapped.
+        <mesh
+          position={[0, 1.2, 0]}
+          visible={false}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            onSlap(player.playerId);
+          }}
+          // Or the same tap would also press the table behind.
+          onClick={(e) => e.stopPropagation()}
+          onPointerOver={() => (document.body.style.cursor = "pointer")}
+          onPointerOut={() => (document.body.style.cursor = "")}
+        >
+          <cylinderGeometry args={[0.8, 0.8, 2.8, 8]} />
+        </mesh>
+      )}
       {performance?.fate && (
         <Particles motion={motionRef} geometry={PUFF} color="#fff1dc" rate={puffRate} count={14} size={0.2} life={0.7} lift={0.7} y={0.1} spread={0.5} />
       )}
       <Label position={[0, 3.5, 0]}>
-        {performance?.bubble && (
+        {bubble && (
           /* Keyed by its text, so every new answer pops in. */
           <span
-            key={performance.bubble}
+            key={`${slap?.id}-${bubble.text}`}
             dir="auto"
-            className={`anim-pop block max-w-28 truncate whitespace-nowrap rounded-2xl px-2.5 py-1 text-base font-extrabold ${BUBBLE_TONES[performance.tone]}`}
+            className={`anim-pop block max-w-28 truncate whitespace-nowrap rounded-2xl px-2.5 py-1 text-base font-extrabold ${BUBBLE_TONES[bubble.tone]}`}
           >
-            {performance.bubble}
+            {bubble.text}
           </span>
         )}
       </Label>
       <group ref={tagRef}>
-        <Label position={[0, 2.6, 0]}>
+        <Label position={[0, tall ? 3.2 : 2.6, 0]}>
           <span
             dir="auto"
-            className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-extrabold ${
+            className={`flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-extrabold ${
               isMe ? "bg-ember text-night" : "bg-night/75 text-cream"
             } ${player.connected ? "" : "opacity-50"}`}
           >
             {!performance && player.ready && <span className={`mr-1 ${isMe ? "" : "text-leaf"}`}>✓</span>}
-            {player.nickname}
+            {/* In a game everyone stands close together, so long names have to give way. */}
+            <span className={performance ? "max-w-16 truncate" : ""}>{player.nickname}</span>
+            {onSlap && !isMe && player.connected && <span ref={handRef} className="ml-1" style={{ display: "none" }} aria-hidden>🖐️</span>}
             {performance?.badge && <span className="ml-1">{performance.badge}</span>}
           </span>
         </Label>

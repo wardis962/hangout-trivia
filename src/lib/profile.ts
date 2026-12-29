@@ -8,6 +8,7 @@ import {
   type CosmeticKind,
   type Equipped,
 } from "@/shared/cosmetics";
+import type { Payout } from "@/shared/types";
 
 export interface GuestProfile {
   version: number;
@@ -19,10 +20,13 @@ export interface GuestProfile {
   /** Ids of owned items of every kind. */
   unlockedCosmetics: string[];
   equippedCosmetics: Equipped;
+  /** Payouts already added to the coins, newest last. The server sends each one many times. */
+  claimedPayouts: string[];
 }
 
 const KEY = "hangout-trivia:profile";
 const VERSION = 3;
+const MAX_CLAIMED = 60;
 /** Versions whose coins and items carry over. 2 had only colors and hats. */
 const KEPT_VERSIONS: readonly (number | undefined)[] = [2, VERSION];
 
@@ -38,9 +42,20 @@ function newPlayerId(): string {
 let cached: GuestProfile | null = null;
 const listeners = new Set<() => void>();
 
+/** Another tab bought or earned something: read it again, or this tab would undo it. */
+function onStorage(e: StorageEvent): void {
+  if (e.key !== KEY) return;
+  cached = null;
+  listeners.forEach((l) => l());
+}
+
 export function subscribeProfile(listener: () => void): () => void {
+  if (listeners.size === 0) window.addEventListener("storage", onStorage);
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) window.removeEventListener("storage", onStorage);
+  };
 }
 
 /** Snapshot for useSyncExternalStore (client). */
@@ -69,6 +84,7 @@ function freshProfile(playerId: string, nickname: string): GuestProfile {
     coins: STARTING_COINS,
     unlockedCosmetics: [...FREE_ITEM_IDS],
     equippedCosmetics: { ...DEFAULT_EQUIPPED },
+    claimedPayouts: [],
   };
 }
 
@@ -87,6 +103,7 @@ function readOrCreateProfile(): GuestProfile {
           base.unlockedCosmetics = Array.from(
             new Set([...FREE_ITEM_IDS, ...(parsed.unlockedCosmetics ?? [])]),
           );
+          base.claimedPayouts = parsed.claimedPayouts ?? [];
           // Slots added since the profile was saved get their default.
           const worn: unknown = { ...DEFAULT_EQUIPPED, ...parsed.equippedCosmetics };
           if (isValidEquipped(worn)) base.equippedCosmetics = worn;
@@ -115,6 +132,18 @@ function persist(profile: GuestProfile): void {
   } catch {
     // storage full or blocked (private mode): play on without persistence
   }
+}
+
+/** Adds the coins of payouts that were not collected yet. Safe to call with the same ones again. */
+export function claimPayouts(payouts: readonly Payout[]): void {
+  const profile = loadProfile();
+  const fresh = payouts.filter((p) => p.coins[profile.playerId] !== undefined && !profile.claimedPayouts.includes(p.id));
+  if (fresh.length === 0) return;
+  saveProfile({
+    ...profile,
+    coins: profile.coins + fresh.reduce((sum, p) => sum + p.coins[profile.playerId], 0),
+    claimedPayouts: [...profile.claimedPayouts, ...fresh.map((p) => p.id)].slice(-MAX_CLAIMED),
+  });
 }
 
 /** Buys an item with coins. Returns false if already owned, unknown, or too expensive. */

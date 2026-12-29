@@ -1,16 +1,20 @@
 import { FOOL_POINTS, TRUTH_POINTS, truthDelay } from "../../shared/bluff";
+import { teamOf, type Teams } from "../../shared/teamMatch";
 import { ANSWER_MAX_LENGTH } from "../../shared/types";
 import { BLUFFS, type BluffQuestion } from "../data/bluffQuestions";
 import { freshestFirst } from "../questionHistory";
 import { looseKey, normalize, withinOneEdit } from "./answerMatching";
 import { shuffled } from "../shuffle";
-import type { GameModeHandler } from "./types";
+import { NEXT, allWantNext, type GameModeHandler } from "./types";
 
 const ROUNDS = Number(process.env.BL_ROUNDS ?? 6);
+const SHORT_ROUNDS = Math.min(ROUNDS, 4);
 const WRITE_MS = Number(process.env.BL_WRITE_MS ?? 40_000);
 const VOTE_MS = Number(process.env.BL_VOTE_MS ?? 25_000);
 /** Counted from the moment the truth is open. */
-const REVEAL_MS = Number(process.env.BL_REVEAL_MS ?? 8_000);
+const REVEAL_MS = Number(process.env.BL_REVEAL_MS ?? 5_000);
+/** Big groups have more to read: this much for every line above MIN_OPTIONS. */
+const EXTRA_LINE_MS = 300;
 /** Phones are a little late sometimes. */
 const GRACE_MS = 300;
 /** With fewer lies than this, prepared ones fill the list, so small groups still have to think. */
@@ -26,6 +30,7 @@ interface Option {
 
 interface State {
   playerIds: string[];
+  teams: Teams | null;
   questions: BluffQuestion[];
   index: number;
   stage: "write" | "vote" | "reveal" | "results";
@@ -39,6 +44,7 @@ interface State {
   /** At the reveal: false while the lies are opened, true once the truth is out. */
   truthOut: boolean;
   gained: Map<string, number>;
+  nextIds: ReadonlySet<string>;
   scores: Map<string, number>;
 }
 
@@ -101,6 +107,7 @@ function startRound(state: State, index: number, now: number): State {
     votes: new Map(),
     truthOut: false,
     gained: new Map(),
+    nextIds: new Set(),
   };
 }
 
@@ -110,11 +117,15 @@ function openTruth(state: State, now: number): State {
   for (const [voterId, choice] of state.votes) {
     const option = state.options[choice];
     if (option.truth) give(voterId, TRUTH_POINTS);
-    for (const authorId of option.authorIds) give(authorId, FOOL_POINTS);
+    for (const authorId of option.authorIds) {
+      // Fooling your own teammate earns nothing.
+      const sameTeam = state.teams !== null && teamOf(state.teams, authorId) === teamOf(state.teams, voterId);
+      if (!sameTeam) give(authorId, FOOL_POINTS);
+    }
   }
   const scores = new Map(state.playerIds.map((id) => [id, (state.scores.get(id) ?? 0) + (gained.get(id) ?? 0)]));
-  // More lines take longer to read.
-  return { ...state, truthOut: true, deadline: now + REVEAL_MS + REVEAL_MS * 0.04 * state.options.length, gained, scores };
+  const extra = Math.max(0, state.options.length - MIN_OPTIONS) * EXTRA_LINE_MS;
+  return { ...state, truthOut: true, deadline: now + REVEAL_MS + extra, gained, scores };
 }
 
 export const bluff: GameModeHandler<State, unknown> = {
@@ -122,14 +133,15 @@ export const bluff: GameModeHandler<State, unknown> = {
     id: "bluff",
     name: "Bluff",
     description: "Finish the strange fact with a lie. Find the truth, and fool your friends.",
-    supportsTeams: false,
   },
+  title: "Master of Lies",
 
-  init(players, _options, nowMs, history = []) {
+  init(players, options, nowMs, history = []) {
     const playerIds = players.map((p) => p.playerId);
     const blank: State = {
       playerIds,
-      questions: freshestFirst(shuffled(BLUFFS), bluffKey, history).slice(0, ROUNDS),
+      teams: options.teams ?? null,
+      questions: freshestFirst(shuffled(BLUFFS), bluffKey, history).slice(0, options.short ? SHORT_ROUNDS : ROUNDS),
       index: 0,
       stage: "write",
       deadline: 0,
@@ -139,12 +151,17 @@ export const bluff: GameModeHandler<State, unknown> = {
       votes: new Map(),
       truthOut: false,
       gained: new Map(),
+      nextIds: new Set(),
       scores: new Map(playerIds.map((id) => [id, 0])),
     };
     return startRound(blank, 0, nowMs);
   },
 
   handleAction(state, playerId, action, nowMs) {
+    if (state.stage === "reveal" && action === NEXT) {
+      return !state.truthOut || !state.playerIds.includes(playerId) || state.nextIds.has(playerId) ? state : { ...state, nextIds: new Set(state.nextIds).add(playerId) };
+    }
+
     if (!state.playerIds.includes(playerId) || nowMs > state.deadline + GRACE_MS) return state;
 
     if (state.stage === "write") {
@@ -171,7 +188,8 @@ export const bluff: GameModeHandler<State, unknown> = {
   tick(state, now, connectedIds) {
     if (state.stage === "results") return state;
     if (state.stage === "reveal") {
-      if (now < state.deadline) return state;
+      const skip = state.truthOut && allWantNext(state.nextIds, state.playerIds, connectedIds);
+      if (now < state.deadline && !skip) return state;
       if (!state.truthOut) return openTruth(state, now);
       if (state.index + 1 >= state.questions.length) return { ...state, stage: "results" };
       return startRound(state, state.index + 1, now);
@@ -193,6 +211,8 @@ export const bluff: GameModeHandler<State, unknown> = {
 
   getResults: (state) =>
     Array.from(state.scores, ([playerId, score]) => ({ playerId, score })).sort((a, b) => b.score - a.score),
+
+  fullScore: (state) => state.questions.length * TRUTH_POINTS,
 
   currentQuestion: (state) => bluffKey(state.questions[state.index]),
 
@@ -219,6 +239,7 @@ export const bluff: GameModeHandler<State, unknown> = {
       truth: state.truthOut ? state.options.findIndex((o) => o.truth) : null,
       fact: state.truthOut ? question.fact : null,
       gained: Array.from(state.gained, ([id, points]) => ({ playerId: id, points })),
+      nextIds: [...state.nextIds],
       scores: this.getResults(state),
     };
   },

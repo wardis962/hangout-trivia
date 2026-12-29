@@ -3,9 +3,15 @@
 
 import type { RUN_FOR_IT } from "./arena";
 import type { Equipped } from "./cosmetics";
+import type { Slap } from "./slap";
+import type { MatchView, PodiumView, TeamId } from "./teamMatch";
 import type { MapId, Pin, WHERE_IN_JORDAN } from "./whereInJordan";
 
-export type RoomPhase = "LOBBY" | "MODE_SELECT" | "MODE_ACTIVE" | "PODIUM";
+/**
+ * One game: LOBBY -> MODE_SELECT -> MODE_ACTIVE -> PODIUM.
+ * Team Match: LOBBY -> MODE_SELECT -> TEAMS -> (INTERMISSION -> MODE_ACTIVE, once per game) -> PODIUM.
+ */
+export type RoomPhase = "LOBBY" | "MODE_SELECT" | "TEAMS" | "INTERMISSION" | "MODE_ACTIVE" | "PODIUM";
 
 /** 4 uppercase letters, e.g. "KQRT". */
 export type RoomCode = string;
@@ -35,7 +41,6 @@ export interface GameModeInfo {
   id: string;
   name: string;
   description: string;
-  supportsTeams: boolean;
 }
 
 export interface RoomState {
@@ -45,6 +50,18 @@ export interface RoomState {
   players: PlayerPublic[];
   availableModes: GameModeInfo[];
   selectedModeId: string | null;
+  /** Null outside a Team Match. */
+  match: MatchView | null;
+  /** Only in PODIUM. */
+  podium: PodiumView | null;
+  /** Coins of the latest games. Sent again and again, so every player collects each id only once. */
+  payouts: Payout[];
+}
+
+export interface Payout {
+  id: string;
+  /** By player id. */
+  coins: Record<string, number>;
 }
 
 export type AnswerOutcome = "unique" | "duplicate" | "invalid" | "blank";
@@ -87,44 +104,36 @@ export interface NoDuplicatesView {
   scores: { playerId: string; score: number }[];
 }
 
-export type TeamId = "A" | "B";
-
-/** Anyone can join a side. Only the leader can randomize or start. */
-export type TeamAction = { kind: "join"; team: TeamId } | { kind: "randomize" } | { kind: "start" };
-
-/** How a turn ended. "repeat" and "timeout" are strikes. */
-export interface TurnEvent {
-  kind: "accepted" | "repeat" | "timeout";
-  playerId: string;
-  /** Corrected spelling of the answer, empty for a timeout. */
-  answer: string;
+/** An answer that did not count. The potato stays where it is. */
+export interface PotatoReject {
+  text: string;
+  reason: "unknown" | "used";
+  /** Goes up with every wrong try of this turn. */
+  count: number;
 }
 
-export interface ThirtySecondsView {
-  modeId: "thirty-seconds";
-  stage: "teams" | "intro" | "turn" | "paused" | "roundEnd" | "results";
+export interface HotPotatoView {
+  modeId: "hot-potato";
+  /** ready: read the prompt. hold: the fuse burns. boom: it went off. */
+  stage: "ready" | "hold" | "boom" | "results";
   round: number;
-  /** Changes with every turn. */
-  turn: number;
-  /** Empty while teams are being picked. */
+  totalRounds: number;
   prompt: string;
-  msLeft: number;
-  teams: Record<TeamId, string[]>;
-  strikes: Record<TeamId, number>;
-  maxStrikes: number;
-  wins: Record<TeamId, number>;
-  roundsToWin: number;
-  activeTeam: TeamId;
-  activeId: string | null;
+  /** Changes every time the potato does. */
+  turn: number;
+  holderId: string | null;
   nextId: string | null;
-  last: TurnEvent | null;
-  /** The active player's latest answer that was not on the list. */
-  rejected: { text: string; count: number } | null;
-  /** Null after a tied round. */
-  roundWinner: TeamId | null;
-  matchWinner: TeamId | null;
-  canManage: boolean;
-  canStart: boolean;
+  /** How dangerous it looks. Never says how long is left: only the server knows. */
+  heat: 1 | 2 | 3;
+  /** How the potato got to its holder. "skipped": the one before went offline. */
+  last: { playerId: string; answer: string; kind: "passed" | "skipped" } | null;
+  rejected: PotatoReject | null;
+  /** Answers already given this round, newest last. */
+  used: string[];
+  /** Who was holding it at the boom. */
+  lostId: string | null;
+  /** What everyone earned this round. Empty until the boom. */
+  gained: { playerId: string; points: number }[];
   scores: { playerId: string; score: number }[];
 }
 
@@ -165,6 +174,8 @@ export interface WhereInJordanView {
   answer: (Pin & { name: string; fact: string; credit: string; source: string }) | null;
   /** Closest first. Empty until the reveal. */
   guesses: { playerId: string; pin: Pin; km: number; points: number; closest: boolean }[];
+  /** Who has seen enough of the reveal. Once that is everyone, the game moves on. */
+  nextIds: string[];
   scores: { playerId: string; score: number }[];
 }
 
@@ -204,6 +215,8 @@ export interface BluffView {
   fact: string | null;
   /** What everyone earned this round. Empty until the truth is out. */
   gained: { playerId: string; points: number }[];
+  /** Who has seen enough of the reveal. Once that is everyone, the game moves on. */
+  nextIds: string[];
   scores: { playerId: string; score: number }[];
 }
 
@@ -223,10 +236,12 @@ export interface HowMuchView {
   answer: { value: number; fade: number; fact: string; source: string } | null;
   /** Closest first. Empty until the reveal. */
   guesses: { playerId: string; value: number; points: number; closest: boolean; exact: boolean }[];
+  /** Who has seen enough of the reveal. Once that is everyone, the game moves on. */
+  nextIds: string[];
   scores: { playerId: string; score: number }[];
 }
 
-export type GameView = NoDuplicatesView | ThirtySecondsView | RunForItView | WhereInJordanView | BluffView | HowMuchView;
+export type GameView = NoDuplicatesView | HotPotatoView | RunForItView | WhereInJordanView | BluffView | HowMuchView;
 
 export const ANSWER_MAX_LENGTH = 40;
 
@@ -239,7 +254,8 @@ export type RoomError =
   | "NOT_LEADER"
   | "BAD_PHASE"
   | "PLAYERS_NOT_READY"
-  | "UNKNOWN_MODE";
+  | "UNKNOWN_MODE"
+  | "TEAM_EMPTY";
 
 export type Ack<T> = { ok: true; data: T } | { ok: false; error: RoomError };
 
@@ -269,23 +285,33 @@ export interface ClientToServerEvents {
   /** In the lobby, or in a mode played on foot. The server clamps to the room and limits speed. */
   "player:move": (payload: { x: number; y: number }) => void;
   "player:equip": (payload: Equipped) => void;
+  /** Lounge only. Too soon after the last one, it is ignored. */
+  "player:slap": (payload: { targetId: string }) => void;
   /** LOBBY -> MODE_SELECT. Leader only; all other connected players must be ready. */
   "leader:openModeSelect": (ack: (result: Ack<null>) => void) => void;
-  /** Placeholder in Milestone 1: records the choice; starting the mode comes in Milestone 3. */
   "leader:selectMode": (
     payload: { modeId: string },
     ack: (result: Ack<null>) => void,
   ) => void;
   /** MODE_SELECT -> MODE_ACTIVE with the selected mode. */
   "leader:startMode": (ack: (result: Ack<null>) => void) => void;
+  /** MODE_SELECT -> TEAMS. Leader only, like everything about a Team Match. */
+  "leader:openTeams": (ack: (result: Ack<null>) => void) => void;
+  "leader:setTeam": (payload: { playerId: string; team: TeamId }, ack: (result: Ack<null>) => void) => void;
+  "leader:shuffleTeams": (ack: (result: Ack<null>) => void) => void;
+  /** TEAMS -> INTERMISSION. Both teams need somebody. */
+  "leader:startMatch": (ack: (result: Ack<null>) => void) => void;
+  /** Starts the next game of a match without waiting. */
+  "leader:nextGame": (ack: (result: Ack<null>) => void) => void;
   /** Ends or leaves a game and returns everyone to the lobby. */
   "leader:backToLobby": (ack: (result: Ack<null>) => void) => void;
   "mode:answer": (payload: { text: string }, ack: (result: Ack<null>) => void) => void;
   "mode:judge": (payload: JudgeAction, ack: (result: Ack<null>) => void) => void;
-  "mode:team": (payload: TeamAction, ack: (result: Ack<null>) => void) => void;
   "mode:pin": (payload: PinAction, ack: (result: Ack<null>) => void) => void;
   /** Picks a line from the list, by its index. */
   "mode:vote": (payload: { option: number }, ack: (result: Ack<null>) => void) => void;
+  /** "I have seen enough of this reveal." */
+  "mode:next": (ack: (result: Ack<null>) => void) => void;
 }
 
 export interface ServerToClientEvents {
@@ -294,6 +320,7 @@ export interface ServerToClientEvents {
   "mode:state": (view: GameView) => void;
   /** Lightweight position updates at ~12 Hz while someone is moving. */
   "lobby:positions": (positions: PlayerPosition[]) => void;
+  "lobby:slap": (slap: Slap) => void;
 }
 
 export type InterServerEvents = Record<string, never>;

@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
 import { getSocket } from "@/lib/socket";
 import {
+  claimPayouts,
   getProfileSnapshot,
   getServerProfileSnapshot,
   loadProfile,
@@ -12,6 +13,7 @@ import {
 } from "@/lib/profile";
 import type { Equipped } from "@/shared/cosmetics";
 import type {
+  Ack,
   BluffView,
   GameView,
   NoDuplicatesView,
@@ -19,7 +21,6 @@ import type {
   RoomError,
   RoomState,
   RunForItView,
-  ThirtySecondsView,
 } from "@/shared/types";
 import { RUN_FOR_IT } from "@/shared/arena";
 import { WHERE_IN_JORDAN } from "@/shared/whereInJordan";
@@ -27,13 +28,18 @@ import type { Performance } from "@/components/lobby/Avatar";
 import Joystick from "@/components/lobby/Joystick";
 import WardrobeDrawer from "@/components/lobby/WardrobeDrawer";
 import { stageSpot } from "@/components/lobby/stage";
+import { useSlaps } from "@/components/lobby/useSlaps";
 import { useLobbyController, type Zone } from "@/components/lobby/useLobbyController";
+import Intermission from "@/components/match/Intermission";
+import MatchStrip from "@/components/match/MatchStrip";
+import TeamPicker from "@/components/match/TeamPicker";
 import Bluff from "@/components/modes/Bluff";
+import HotPotato from "@/components/modes/HotPotato";
+import { hotPotatoStage } from "@/components/modes/hotPotatoStage";
 import HowMuch from "@/components/modes/HowMuch";
 import NoDuplicates from "@/components/modes/NoDuplicates";
 import ModePicker from "@/components/modes/ModePicker";
 import RunForIt from "@/components/modes/RunForIt";
-import ThirtySeconds from "@/components/modes/ThirtySeconds";
 import WhereInJordan from "@/components/modes/WhereInJordan";
 import { HangerIcon, LeaveIcon } from "@/components/ui/icons";
 import SoundToggle from "@/components/ui/SoundToggle";
@@ -41,6 +47,8 @@ import { play } from "@/lib/sound";
 
 // Three.js is browser-only; load it after hydration.
 const LobbyScene = dynamic(() => import("@/components/lobby/LobbyScene"), { ssr: false });
+const loadPodium = () => import("@/components/podium/PodiumShow");
+const PodiumShow = dynamic(loadPodium, { ssr: false });
 
 /** These games fill the screen with their own scene, characters included, so the lounge makes room. */
 const OWN_SCENE = new Set<string>([WHERE_IN_JORDAN, "how-much"]);
@@ -50,7 +58,7 @@ function performancesFor(players: PlayerPublic[], view: GameView | null): Map<st
   if (!view || view.modeId === WHERE_IN_JORDAN || view.modeId === "how-much") return new Map();
   if (view.modeId === RUN_FOR_IT) return runForItStage(players, view);
   if (view.modeId === "bluff") return bluffStage(players, view);
-  return view.modeId === "thirty-seconds" ? thirtySecondsStage(players, view) : noDuplicatesStage(players, view);
+  return view.modeId === "hot-potato" ? hotPotatoStage(players, view) : noDuplicatesStage(players, view);
 }
 
 /** Everyone stands wherever they ran to, so there are no spots here. */
@@ -74,32 +82,6 @@ function runForItStage(players: PlayerPublic[], view: RunForItView): Map<string,
     }
     out.set(p.playerId, act);
   }
-  return out;
-}
-
-function thirtySecondsStage(players: PlayerPublic[], view: ThirtySecondsView): Map<string, Performance> {
-  const out = new Map<string, Performance>();
-  const winner = view.stage === "results" ? view.matchWinner : view.stage === "roundEnd" ? view.roundWinner : null;
-  players.forEach((p, i) => {
-    const said = view.last?.playerId === p.playerId ? view.last : null;
-    const act: Performance = { spot: stageSpot(i, players.length), pose: "idle", bubble: null, tone: "neutral" };
-    if (winner) {
-      const won = view.teams[winner].includes(p.playerId);
-      act.pose = won ? "cheer" : "slump";
-      act.bubble = won ? "🏆" : null;
-      act.tone = "good";
-    } else if (view.stage === "turn" && view.activeId === p.playerId) {
-      act.pose = "thinking";
-      act.bubble = view.rejected ? `${view.rejected.text}?` : "💭";
-      act.tone = view.rejected ? "bad" : "neutral";
-    } else if (said && view.stage !== "teams") {
-      const good = said.kind === "accepted";
-      act.pose = good ? "idle" : "slump";
-      act.bubble = said.kind === "timeout" ? "⏰" : said.answer;
-      act.tone = good ? "good" : "bad";
-    }
-    out.set(p.playerId, act);
-  });
   return out;
 }
 
@@ -210,8 +192,9 @@ export default function RoomPage() {
     };
     const onState = (state: RoomState): void => {
       setRoom(state);
+      claimPayouts(state.payouts);
       // Forget the finished game, so the next one never flashes old results.
-      if (state.phase === "LOBBY" || state.phase === "MODE_SELECT") setGame(null);
+      if (state.phase !== "MODE_ACTIVE") setGame(null);
     };
     const onGame = (view: GameView): void => setGame(view);
     const onDisconnect = (): void => setError("OFFLINE");
@@ -235,7 +218,14 @@ export default function RoomPage() {
   const isLeader = !!me?.isLeader;
   const myReady = !!me?.ready;
   const inLobby = room?.phase === "LOBBY";
-  const view = room?.phase === "MODE_ACTIVE" || room?.phase === "PODIUM" ? game : null;
+  const view = room?.phase === "MODE_ACTIVE" ? game : null;
+
+  // Fetched while people play, so the show starts right after the last answer.
+  const playing = room?.phase === "MODE_ACTIVE";
+  useEffect(() => {
+    // If it fails, the podium simply loads when it is needed.
+    if (playing) loadPodium().catch(() => undefined);
+  }, [playing]);
 
   // Short messages clear themselves.
   useEffect(() => {
@@ -266,7 +256,7 @@ export default function RoomPage() {
     setZone(next);
     if (next !== "wardrobe") setWardrobeOpen(false);
   }, []);
-  const inArena = (room?.phase === "MODE_ACTIVE" || room?.phase === "PODIUM") && room.selectedModeId === RUN_FOR_IT;
+  const inArena = room?.phase === "MODE_ACTIVE" && room.selectedModeId === RUN_FOR_IT;
   const arenaView = view?.modeId === RUN_FOR_IT ? view : null;
   const canRun = arenaView?.stage === "ready" || arenaView?.stage === "run";
   const controller = useLobbyController(
@@ -277,6 +267,7 @@ export default function RoomPage() {
     inArena ? { frozen: !canRun } : null,
   );
   const { place } = controller;
+  const { acts: slaps, slap } = useSlaps(playerId, inLobby, controller.shove);
   const placedRound = useRef(0);
   useEffect(() => {
     // Once per round: the same view is sent again whenever someone reconnects.
@@ -339,6 +330,11 @@ export default function RoomPage() {
     });
   }
 
+  const shout = (result: Ack<null>): void => {
+    if (!result.ok) setNotice(result.error === "TEAM_EMPTY" ? "Both teams need at least one player." : result.error);
+  };
+  const next = (): void => void getSocket().emit("mode:next", () => undefined);
+
   function equip(equipped: Equipped): void {
     getSocket().emit("player:equip", equipped);
   }
@@ -365,7 +361,7 @@ export default function RoomPage() {
 
   function leave(): void {
     // Leaving is for good: a running game does not let anyone back in.
-    if (room?.phase === "MODE_ACTIVE" && !window.confirm("Leave this game? You can't rejoin until it ends.")) return;
+    if ((room?.phase === "MODE_ACTIVE" || room?.phase === "INTERMISSION") && !window.confirm("Leave this game? You can't rejoin until it ends.")) return;
     getSocket().emit("room:leave");
     router.push("/");
   }
@@ -430,7 +426,7 @@ export default function RoomPage() {
         )}
         {isLeader && !inLobby && room.phase !== "PODIUM" ? (
           <button className="btn btn-ghost h-11 !px-3 text-sm" onClick={backToLobby}>
-            {room.phase === "MODE_SELECT" ? "Back" : "End"}
+            {room.phase === "MODE_SELECT" || room.phase === "TEAMS" ? "Back" : "End"}
           </button>
         ) : (
           <button className="btn btn-ghost h-11 w-11 !p-0" onClick={leave} aria-label="Leave room">
@@ -457,28 +453,62 @@ export default function RoomPage() {
           isLeader={isLeader}
           onSelect={showMode}
           onStart={startGame}
+          onTeamMatch={() => getSocket().emit("leader:openTeams", shout)}
         />
       )}
 
-      {view?.modeId === "thirty-seconds" && playerId && (
-        <ThirtySeconds
-          view={view}
+      {room.phase === "TEAMS" && room.match && playerId && (
+        <TeamPicker
+          match={room.match}
           players={room.players}
           playerId={playerId}
           isLeader={isLeader}
-          onSubmit={(text) => getSocket().emit("mode:answer", { text }, () => undefined)}
-          onTeam={(action) => getSocket().emit("mode:team", action, () => undefined)}
+          onSetTeam={(id, team) => getSocket().emit("leader:setTeam", { playerId: id, team }, shout)}
+          onShuffle={() => getSocket().emit("leader:shuffleTeams", shout)}
+          onStart={() => getSocket().emit("leader:startMatch", shout)}
+        />
+      )}
+
+      {room.phase === "INTERMISSION" && room.match && playerId && (
+        <Intermission
+          key={room.match.games.length}
+          match={room.match}
+          modes={room.availableModes}
+          players={room.players}
+          playerId={playerId}
+          isLeader={isLeader}
+          onSkip={() => getSocket().emit("leader:nextGame", shout)}
+        />
+      )}
+
+      {room.phase === "MODE_ACTIVE" && room.match && playerId && <MatchStrip match={room.match} playerId={playerId} />}
+
+      {room.phase === "PODIUM" && room.podium && playerId && profile && (
+        <PodiumShow
+          key={room.podium.id}
+          podium={room.podium}
+          modes={room.availableModes}
+          playerId={playerId}
+          isLeader={isLeader}
+          coins={profile.coins}
           onBackToLobby={backToLobby}
+        />
+      )}
+
+      {view?.modeId === "hot-potato" && playerId && (
+        <HotPotato
+          view={view}
+          players={room.players}
+          playerId={playerId}
+          teams={room.match?.teams ?? null}
+          onSubmit={(text) => getSocket().emit("mode:answer", { text }, () => undefined)}
         />
       )}
 
       {arenaView && playerId && (
         <RunForIt
           view={arenaView}
-          players={room.players}
           playerId={playerId}
-          isLeader={isLeader}
-          onBackToLobby={backToLobby}
         />
       )}
 
@@ -487,9 +517,8 @@ export default function RoomPage() {
           view={view}
           players={room.players}
           playerId={playerId}
-          isLeader={isLeader}
           onPin={(action) => getSocket().emit("mode:pin", action, () => undefined)}
-          onBackToLobby={backToLobby}
+          onNext={next}
         />
       )}
 
@@ -498,10 +527,9 @@ export default function RoomPage() {
           view={view}
           players={room.players}
           playerId={playerId}
-          isLeader={isLeader}
           onSubmit={(text) => getSocket().emit("mode:answer", { text }, () => undefined)}
           onVote={(option) => getSocket().emit("mode:vote", { option }, () => undefined)}
-          onBackToLobby={backToLobby}
+          onNext={next}
         />
       )}
 
@@ -510,9 +538,8 @@ export default function RoomPage() {
           view={view}
           players={room.players}
           playerId={playerId}
-          isLeader={isLeader}
           onSubmit={(text) => getSocket().emit("mode:answer", { text }, () => undefined)}
-          onBackToLobby={backToLobby}
+          onNext={next}
         />
       )}
 
@@ -524,12 +551,11 @@ export default function RoomPage() {
           isLeader={isLeader}
           onSubmit={(text) => getSocket().emit("mode:answer", { text }, () => undefined)}
           onJudge={(action) => getSocket().emit("mode:judge", action, () => undefined)}
-          onBackToLobby={backToLobby}
         />
       )}
 
       {/* The lounge fills whatever space the panels leave, so the camera frames everyone in view. */}
-      {playerId && profile && !OWN_SCENE.has(view?.modeId ?? "") && (
+      {playerId && profile && !OWN_SCENE.has(view?.modeId ?? "") && !["TEAMS", "INTERMISSION", "PODIUM"].includes(room.phase) && (
         <div className={`relative flex-1 ${inLobby ? "-mt-16" : ""} ${room.phase === "MODE_SELECT" ? "min-h-0" : inArena ? "min-h-[180px]" : "min-h-0 [@media(min-height:501px)]:min-h-24 [@media(min-height:701px)]:min-h-[180px]"}`}>
           <LobbyScene
             players={room.players}
@@ -537,6 +563,8 @@ export default function RoomPage() {
             controller={controller}
             performances={performancesFor(room.players, view)}
             arena={arenaView}
+            slaps={slaps}
+            onSlap={inLobby && !wardrobeOpen ? slap : undefined}
             stations={{
               playing: view !== null,
               zone: inLobby ? zone : null,

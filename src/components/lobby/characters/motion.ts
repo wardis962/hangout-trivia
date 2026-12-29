@@ -10,6 +10,8 @@ export interface Motion {
   pose: Pose;
   /** Per player, so a room full of the same character never moves in lockstep. */
   offset: number;
+  /** Applauding on the podium. Characters without hands of their own get floating gloves instead. */
+  clapping?: boolean;
 }
 
 export type MotionRef = RefObject<Motion>;

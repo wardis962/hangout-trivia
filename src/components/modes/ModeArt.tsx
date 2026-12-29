@@ -34,24 +34,70 @@ function NoDuplicatesPoster() {
   );
 }
 
-/** Two teams, one clock. */
-function ThirtySecondsPoster() {
+const SKIN = { 1: "#d19a55", 2: "#dd8743", 3: "#e8643c" };
+
+/** The potato itself, about 80 wide around 0,0. The hotter it is, the worse it takes it. */
+export function Potato({ heat }: { heat: 1 | 2 | 3 }) {
+  const eye = 6 + heat * 1.6;
   return (
     <>
-      <rect width={320} height={150} fill="#1f6f7d" />
-      <path d="M186 0h134v150H134Z" fill="#a63a57" />
-      <Cushion x={38} y={106} color={TEAM_A} size={0.95} tilt={-5} />
-      <Cushion x={84} y={98} color="#7fd6e4" size={1.1} tilt={5} />
-      <Cushion x={236} y={98} color="#ffb0c3" mood="scared" size={1.1} tilt={-5} />
-      <Cushion x={283} y={106} color={TEAM_B} size={0.95} tilt={5} />
-      <g transform="translate(160 80)">
-        <path d="M0-52v-10M-10-64h20M36-40l7-7" stroke={CREAM} strokeWidth={8} strokeLinecap="round" />
-        <circle r={49} fill={INK} />
-        <circle r={43} fill={CREAM} />
-        <path d="M0 0V-36A36 36 0 0 1 31.2 18Z" fill={EMBER} />
-        <path d="M0-36v5M36 0h-5M0 36v-5M-36 0h5" stroke={INK} strokeWidth={4} strokeLinecap="round" />
-        <path className="anim-sweep" d="M0 6V-28" stroke={RUG} strokeWidth={6} strokeLinecap="round" />
-        <circle r={6} fill={INK} />
+      {heat === 3 && (
+        <g className="hp-flames">
+          <path d="M-42 26c-10-18 4-26 0-44 12 8 14 14 13 22 6-12 4-26 14-38 2 14 10 16 14 26 6-8 6-16 14-24 0 14 10 16 10 28 6-4 8-8 9-14 12 14 12 32 6 46Z" fill={RUG} />
+          <path d="M-32 28c-6-12 4-18 2-30 10 8 10 12 11 18 6-8 6-18 12-26 2 12 8 14 12 22 6-6 6-10 10-16 2 12 8 12 10 20 4-2 6-4 7-8 6 8 6 14 2 22Z" fill={EMBER} />
+        </g>
+      )}
+      <path d="M3-27C3-42 14-49 25-43" fill="none" stroke={CREAM} strokeWidth={4.5} strokeLinecap="round" />
+      <g transform="translate(27 -42)">
+        <path className="hp-spark" d="m0-14 3 9 9-5-5 9 9 3-9 3 5 9-9-5-3 9-3-9-9 5 5-9-9-3 9-3-5-9 9 5Z" fill={EMBER} stroke={RUG} strokeWidth={2} strokeLinejoin="round" />
+        <circle r={3} fill={CREAM} />
+      </g>
+      <path d="M-38 5C-41-17-21-30 1-29 25-29 42-15 40 7 38 26 20 34-3 33-25 32-36 24-38 5Z" fill={SKIN[heat]} stroke="#7a4a1f" strokeWidth={3} strokeLinejoin="round" />
+      <path d="M-28-8c4-9 12-13 21-14" fill="none" stroke={CREAM} strokeWidth={4} strokeLinecap="round" opacity={0.45} />
+      <path d="M-29 14h4M28-11h4M22 23h4M-12 26h3" stroke="#7a4a1f" strokeWidth={3} strokeLinecap="round" opacity={0.6} />
+      {[-13, 13].map((x) => (
+        <g key={x}>
+          <circle cx={x} cy={-3} r={eye} fill={CREAM} stroke={INK} strokeWidth={1.5} />
+          <circle cx={x + (heat === 1 ? 2 : 0)} cy={heat === 1 ? -5 : -3} r={heat === 3 ? 2.4 : 3.6} fill={INK} />
+          <path d={x < 0 ? `M${x - 7} ${-12 - heat * 1.5}l12-${2 + heat}` : `M${x + 7} ${-12 - heat * 1.5}l-12-${2 + heat}`} stroke={INK} strokeWidth={3} strokeLinecap="round" />
+        </g>
+      ))}
+      {heat === 1 && <path d="M-7 15q7 5 14 0" fill="none" stroke={INK} strokeWidth={3} strokeLinecap="round" />}
+      {heat === 2 && <path d="M-11 18q3.5-6 7 0t7 0 7 0" fill="none" stroke={INK} strokeWidth={3} strokeLinecap="round" />}
+      {heat === 3 && (
+        <>
+          <ellipse cy={19} rx={9} ry={10} fill={INK} />
+          <path d="M-6 24q6-5 12 0-2 5-6 5t-6-5Z" fill={TEAM_B} />
+        </>
+      )}
+      {heat > 1 && <path d="M-34-26c-5 7-5 11 0 11s5-4 0-11ZM42-21c-5 7-5 11 0 11s5-4 0-11Z" fill="#8fd6f0" />}
+    </>
+  );
+}
+
+/** What is left of it, in the middle of the bang. */
+export function BurntPotato() {
+  return (
+    <>
+      <path d="m0-62 11 26 24-17-5 28 30-2-22 19 25 15-29 4 11 27-27-13-8 29-13-26-22 20 3-29-30 5 20-22-27-14 29-5-13-26 27 12Z" fill={RUG} />
+      <path d="m0-46 9 19 17-12-3 20 22-1-16 14 18 11-21 3 7 19-19-9-6 21-9-19-16 14 2-21-21 4 14-16-19-10 21-4-9-19 19 9Z" fill={EMBER} />
+      <path d="M-25 4C-27-11-14-20 1-20 17-19 28-9 27 5 25 18 13 23-2 22-16 22-24 16-25 4Z" fill="#4a3530" stroke={INK} strokeWidth={3} />
+      <path d="m-14-6 8 8m0-8-8 8M6-6l8 8m0-8-8 8M-5 12q5-5 10 0" fill="none" stroke={CREAM} strokeWidth={3} strokeLinecap="round" />
+    </>
+  );
+}
+
+/** Off it goes, to somebody who does not want it. */
+function HotPotatoPoster() {
+  return (
+    <>
+      <rect width={320} height={150} fill="#7c3320" />
+      <path d="M0 150 160 60l160 90Z" fill={EMBER} opacity={0.2} />
+      <path d="M84 60Q150-6 218 48" fill="none" stroke={CREAM} strokeWidth={4} strokeDasharray="2 10" strokeLinecap="round" opacity={0.6} />
+      <Cushion x={56} y={98} color={LEAF} size={1.4} tilt={-7} />
+      <Cushion x={268} y={100} color={LILAC} mood="scared" size={1.4} tilt={9} />
+      <g transform="translate(160 78) rotate(-10) scale(1.12)">
+        <Potato heat={3} />
       </g>
     </>
   );
@@ -132,7 +178,7 @@ function BluffPoster() {
 
 const POSTERS: Record<string, () => React.ReactNode> = {
   "no-duplicates": NoDuplicatesPoster,
-  "thirty-seconds": ThirtySecondsPoster,
+  "hot-potato": HotPotatoPoster,
   [RUN_FOR_IT]: RunForItPoster,
   [WHERE_IN_JORDAN]: WhereInJordanPoster,
   bluff: BluffPoster,
@@ -176,13 +222,10 @@ const ICONS: Record<string, React.ReactNode> = {
       <path d="m25 31.5 12-9m-12 0 12 9" stroke={RUG} strokeWidth={4.5} strokeLinecap="round" />
     </>
   ),
-  "thirty-seconds": (
-    <>
-      <path d="M24 9V4M19 4h10M38 13l3-3" stroke={CREAM} strokeWidth={4.5} strokeLinecap="round" />
-      <circle cx={24} cy={27} r={17} fill={CREAM} />
-      <path d="M24 27V14a13 13 0 0 1 11.3 19.5Z" fill={TEAM_A} />
-      <path d="M24 28V17" stroke={INK} strokeWidth={4} strokeLinecap="round" />
-    </>
+  "hot-potato": (
+    <g transform="translate(22.5 28) scale(.56)">
+      <Potato heat={2} />
+    </g>
   ),
   // A floor tile splitting under someone's feet.
   [RUN_FOR_IT]: (

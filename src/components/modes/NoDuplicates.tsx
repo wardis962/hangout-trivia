@@ -11,7 +11,6 @@ import {
 import { play, vibrate } from "@/lib/sound";
 import { useCountdownTicks } from "@/lib/useCountdownTicks";
 import Splash from "@/components/ui/Splash";
-import FinalScores from "./FinalScores";
 import TimerBar from "./TimerBar";
 
 const VERDICT: Record<AnswerOutcome, { title: string; sub: string; tone: "good" | "bad" | "ember" }> = {
@@ -42,7 +41,6 @@ function useGameSounds(view: NoDuplicatesView, playerId: string): void {
         vibrate(120);
       }
     }
-    if (view.stage === "results") play(view.scores[0]?.playerId === playerId ? "fanfare" : "win");
   }, [view, playerId]);
 }
 
@@ -89,7 +87,6 @@ interface NoDuplicatesProps {
   isLeader: boolean;
   onSubmit: (text: string) => void;
   onJudge: (action: JudgeAction) => void;
-  onBackToLobby: () => void;
 }
 
 export default function NoDuplicates({
@@ -99,17 +96,12 @@ export default function NoDuplicates({
   isLeader,
   onSubmit,
   onJudge,
-  onBackToLobby,
 }: NoDuplicatesProps) {
   const name = (id: string): string => players.find((p) => p.playerId === id)?.nickname ?? "Left";
   const mine = view.reveal.find((r) => r.playerId === playerId);
 
   useGameSounds(view, playerId);
   useCountdownTicks(`${view.round}-${view.stage}`, view.msLeft, view.stage === "answering" && view.myAnswer === null);
-
-  if (view.stage === "results") {
-    return <FinalScores scores={view.scores} players={players} playerId={playerId} isLeader={isLeader} onBackToLobby={onBackToLobby} />;
-  }
 
   const myScore = view.scores.find((s) => s.playerId === playerId)?.score ?? 0;
 
@@ -145,7 +137,8 @@ export default function NoDuplicates({
           </p>
           <ul className="flex flex-col gap-1.5">
             {view.judge.map((entry, i) => {
-              const canJudge = isLeader && entry.playerId !== playerId;
+              // My own answer too, unless the list turned it down: that is not mine to allow.
+              const canJudge = isLeader && (entry.playerId !== playerId || !entry.unlisted);
               return (
                 <li key={entry.playerId} className="anim-rise" style={{ animationDelay: `${i * 60}ms` }}>
                   <button
