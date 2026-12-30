@@ -5,8 +5,9 @@ import { useFrame } from "@react-three/fiber";
 import { Billboard } from "@react-three/drei";
 import { SphereGeometry, type Group, type MeshBasicMaterial, type MeshStandardMaterial } from "three";
 import { Hat } from "../Accessories";
+import { Glow, Particles } from "./effects";
 import { ease, moveBody, type Motion } from "./motion";
-import { Face, Feet, Glow, Particles, type CharacterProps } from "./parts";
+import { Face, Feet, type CharacterProps } from "./parts";
 
 const FIREFLY = new SphereGeometry(1, 8, 6);
 const FLIES = [0, 1, 2, 3, 4];
@@ -92,7 +93,7 @@ export default function Glim({ color, hat, face, motion }: CharacterProps) {
         </group>
         <Face motion={motion} item={face} position={[0, 0.66, 0.44]} tilt={-0.05} scale={0.92} />
         <group position={[0, 1.42, -0.06]} scale={0.9}>
-          <Hat id={hat} />
+          <Hat id={hat} motion={motion} />
         </group>
       </group>
       <group ref={flies}>

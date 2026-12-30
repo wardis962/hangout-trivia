@@ -126,9 +126,28 @@ const HATS: Record<string, React.ReactNode> = {
       <circle cx={32.5} cy={30} r={2.4} fill="#7dff8a" />
     </>
   ),
+  // The Treasury, with candles in front.
+  petra: (
+    <>
+      <path d="M4 42 6 22l6-7 3-8 9-4 9 4 3 8 6 7 2 20Z" fill="#a8483a" stroke="#a8483a" strokeWidth={2} strokeLinejoin="round" />
+      <path d="M19 11.5 24 6l5 5.5v7H19ZM9.5 15l6-3v6.5h-6Zm29 0-6-3v6.5h6ZM10 26l14-7 14 7v3H10Z" fill="#f3b594" />
+      <path d="M12 29v11m6-11v11m12-11v11m6-11v11" stroke="#f3b594" strokeWidth={3} />
+      <path d="M21 31h6v9h-6Z" fill="#4a1a1c" />
+      <circle cx={24} cy={5} r={2} fill={GOLD} />
+      <rect x={3} y={39} width={42} height={6} rx={2} fill="#d9826a" />
+      <path d="M9 34c2 2.5 2 5 0 5s-2-2.5 0-5Zm30 0c2 2.5 2 5 0 5s-2-2.5 0-5Zm-15 0c2 2.5 2 5 0 5s-2-2.5 0-5Z" fill="#ffe08a" />
+    </>
+  ),
 };
 
-const STAR = "m0-9 2.6 5.4 6 .8-4.4 4.1 1.1 5.900L0 4.400l-5.3 2.8 1.1-5.9-4.4-4.1 6-.8Z";
+const STAR = "m0-9 2.6 5.4 6 .8-4.4 4.1 1.1 5.9L0 4.4l-5.3 2.8 1.1-5.9-4.4-4.1 6-.8Z";
+
+/** Seven points, like the star on the flag. */
+const SEVEN = `M${Array.from({ length: 14 }, (_, i) => {
+  const r = i % 2 ? 2.3 : 4.8;
+  const a = (i / 14) * Math.PI * 2;
+  return `${(Math.sin(a) * r).toFixed(2)} ${(-Math.cos(a) * r).toFixed(2)}`;
+}).join("L")}Z`;
 
 const FACES: Record<string, React.ReactNode> = {
   glasses: (
@@ -150,6 +169,18 @@ const FACES: Record<string, React.ReactNode> = {
     <>
       <circle cx={31} cy={22} r={7} fill="#bfeaff" fillOpacity={0.4} stroke={GOLD} strokeWidth={3} />
       <path d="M37 26q4 8 0 16" stroke={GOLD} strokeWidth={2.5} strokeDasharray=".1 4" strokeLinecap="round" />
+    </>
+  ),
+  nashama: (
+    <>
+      <path d="M22 20h4" stroke={GOLD} strokeWidth={3} />
+      <rect x={7} y={15.5} width={16} height={13} rx={4.5} fill="#d3212f" />
+      <path d={SEVEN} transform="translate(15 22)" fill="#fff" />
+      <path d="M25 20q0-4.5 4.5-4.5h7q4.5 0 4.5 4.5Z" fill="#17131a" />
+      <path d="M25 20h16v4.2H25Z" fill="#fff" />
+      <path d="M25 24.2h16q0 4.3-4.5 4.3h-7q-4.5 0-4.5-4.3Z" fill="#0f8f4b" />
+      <rect x={7} y={15.5} width={16} height={13} rx={4.5} stroke={GOLD} strokeWidth={2} />
+      <rect x={25} y={15.5} width={16} height={13} rx={4.5} stroke={GOLD} strokeWidth={2} />
     </>
   ),
 };

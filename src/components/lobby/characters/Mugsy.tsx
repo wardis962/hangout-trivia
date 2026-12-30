@@ -61,7 +61,7 @@ export default function Mugsy({ color, hat, face, motion }: CharacterProps) {
       )}
       <Face motion={motion} item={face} position={[0, 0.68, 0.45]} tilt={-0.05} />
       <group position={[0, 1.07, 0]} scale={1.15}>
-        <Hat id={hat} />
+        <Hat id={hat} motion={motion} />
       </group>
     </group>
   );

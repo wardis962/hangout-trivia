@@ -3,7 +3,6 @@
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
-  AdditiveBlending,
   BoxGeometry,
   BufferGeometry,
   DataTexture,
@@ -22,8 +21,9 @@ import {
 } from "three";
 import { Hat } from "../Accessories";
 import { Kit } from "../room/kit";
+import { ADD_LIGHT, Glow, Particles } from "./effects";
 import { LEAN, WALK_RATE, ease, type Motion } from "./motion";
-import { Face, Glow, Particles, type CharacterProps } from "./parts";
+import { Face, type CharacterProps } from "./parts";
 
 const SKIN = "#d99f73";
 const HAIR = "#2a1a14";
@@ -380,7 +380,7 @@ export default function Nashmi({ color, hat, face, motion }: CharacterProps) {
       <Glow flat color={color} size={1.15} position={[0, 0.05, 0]} materialRef={aura} />
       <mesh ref={wave} position={[0, 0.07, 0]} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
         <ringGeometry args={[0.72, 1, 36]} />
-        <meshBasicMaterial ref={waveMat} color="#ffcf87" transparent blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial ref={waveMat} color="#ffcf87" transparent {...ADD_LIGHT} depthWrite={false} toneMapped={false} />
       </mesh>
       <group ref={root}>
         <group ref={feet}>
@@ -464,7 +464,7 @@ export default function Nashmi({ color, hat, face, motion }: CharacterProps) {
               </mesh>
             </group>
             <group position={[0, 0.35, -0.03]} rotation={[-0.06, 0, 0]} scale={1.02}>
-              <Hat id={hat} />
+              <Hat id={hat} motion={motion} />
             </group>
           </group>
         </group>

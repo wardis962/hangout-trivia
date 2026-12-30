@@ -99,10 +99,10 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
             <div className="flex shrink-0 flex-col gap-1 px-4 pt-2.5 pb-3" aria-live="polite">
               <h3 className="flex items-baseline justify-between gap-2 text-2xl leading-tight font-extrabold">
                 {picked.name}
-                {buddy && <span className={`text-base ${RARITY[buddy.rarity].text}`}>{RARITY[buddy.rarity].label}</span>}
+                {picked.rarity && <span className={`shrink-0 text-base ${RARITY[picked.rarity].text}`}>{RARITY[picked.rarity].label}</span>}
               </h3>
               <p className="leading-snug font-semibold text-cream/85">
-                {buddy ? buddy.tagline : isWorn ? "You're wearing this now." : isOwned ? "Yours to wear any time." : "Trying it on is free."}
+                {picked.tagline ? picked.tagline : isWorn ? "You're wearing this now." : isOwned ? "Yours to wear any time." : "Trying it on is free."}
               </p>
               {buddy && (
                 <ul className="mt-1 flex min-h-[3.4rem] flex-wrap content-start gap-1.5 [@media(max-height:480px)]:hidden">

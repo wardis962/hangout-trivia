@@ -4,7 +4,6 @@ import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { RoundedBox } from "@react-three/drei";
 import {
-  AdditiveBlending,
   CapsuleGeometry,
   OctahedronGeometry,
   type Group,
@@ -14,8 +13,9 @@ import {
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Hat } from "../Accessories";
+import { ADD_LIGHT, Glow, Particles } from "./effects";
 import { LEAN, ease, type Motion } from "./motion";
-import { Face, Glow, Particles, type CharacterProps } from "./parts";
+import { Face, type CharacterProps } from "./parts";
 
 const HALF = 0.46;
 const CENTER_Y = 0.72;
@@ -166,7 +166,7 @@ export default function Rollo({ color, hat, face, motion }: CharacterProps) {
       <Glow flat color="#ffffff" size={1.35} position={[0, 0.05, 0]} materialRef={aura} />
       <mesh ref={wave} position={[0, 0.07, 0]} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
         <ringGeometry args={[0.8, 1, 40]} />
-        <meshBasicMaterial ref={waveMat} transparent blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
+        <meshBasicMaterial ref={waveMat} transparent {...ADD_LIGHT} depthWrite={false} toneMapped={false} />
       </mesh>
       <group ref={root}>
         <group ref={cube} position={[0, CENTER_Y, 0]}>
@@ -191,7 +191,7 @@ export default function Rollo({ color, hat, face, motion }: CharacterProps) {
           <Face motion={motion} item={face} position={[0, 0.06, HALF + 0.01]} tilt={0} />
         </group>
         <group ref={hatRef} position={[0, CENTER_Y + HALF, 0]} scale={1.02}>
-          <Hat id={hat} />
+          <Hat id={hat} motion={motion} />
         </group>
       </group>
       <group ref={gems}>

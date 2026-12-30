@@ -4,8 +4,9 @@ import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { SphereGeometry, type Group } from "three";
 import { Hat } from "../Accessories";
+import { Particles } from "./effects";
 import { ease, moveBody, type Motion } from "./motion";
-import { Face, Feet, Particles, type CharacterProps } from "./parts";
+import { Face, Feet, type CharacterProps } from "./parts";
 
 /** Leaf that grows along +y from its base and curls forward at the tip. */
 const LEAF = (() => {
@@ -115,7 +116,7 @@ export default function Sprout({ color, hat, face, motion }: CharacterProps) {
         </group>
         <Face motion={motion} item={face} position={[0, 0.6, 0.41]} tilt={0.05} />
         <group position={[0, 1.0, 0]} scale={1.05}>
-          <Hat id={hat} />
+          <Hat id={hat} motion={motion} />
         </group>
       </group>
       <Particles motion={motion} geometry={FALLING_LEAF} color="#6fd67a" rate={leafRate} size={0.11} life={1.4} lift={0.9} gravity={1.8} y={0.7} spread={0.45} />

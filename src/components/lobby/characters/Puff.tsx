@@ -61,7 +61,7 @@ export default function Puff({ color, hat, face, motion }: CharacterProps) {
         <Face motion={motion} item={face} position={[0, 0.1, 0.35]} tilt={-0.1} />
       </group>
       <group position={[0, 1.06, -0.05]} scale={0.95}>
-        <Hat id={hat} />
+        <Hat id={hat} motion={motion} />
       </group>
     </group>
   );

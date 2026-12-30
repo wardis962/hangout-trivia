@@ -8,7 +8,7 @@ import type { PlayerPublic } from "@/shared/types";
 import CharacterModel from "./characters";
 import { GLOVE } from "./characters/glove";
 import type { Motion, Pose } from "./characters/motion";
-import { Particles } from "./characters/parts";
+import { Particles } from "./characters/effects";
 import Label from "./Label";
 import { DROP_BREAK_AT, FALL_HANG } from "./stage";
 import type { SlapAct } from "./useSlaps";

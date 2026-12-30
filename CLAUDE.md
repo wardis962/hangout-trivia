@@ -35,6 +35,7 @@ Mobile-first real-time multiplayer hangout trivia web app. Players join rooms as
 5. **Progression (`PODIUM`):**
    - Coins (`src/server/payout.ts`): 5 for finishing, up to 20 for performance, 10 for winning a game (alone there is nobody to beat). Winning a Team Match is 20 more for each teammate and 5 for the MVP. New players start with 100. The user wants items to be hard to get, so do not raise these. Ending a game early pays nothing.
    - Nashmi (`characters/Nashmi.tsx`, 700 coins, rarity `jordan`) is the Jordan special and the most expensive item on purpose. The chosen color paints his shoes, prayer beads and floor glow; the dishdasha stays white and the shemagh red and white. His check pattern is generated in code (no image files).
+   - Petra Crown (500) and Nashama Shades (350) in `JordanItems.tsx` are the most expensive hat and face. Hats and faces get `motion`, so they can react to a win. The flag's star has seven points. The shemagh stays Nashmi's own.
    - Performance is the score divided by the mode's `fullScore`, because raw scores of different games cannot be compared.
    - Payouts have an id and are sent with every room state. The browser adds each id to its coins once (`claimPayouts`), so refreshing never pays twice and a locked phone misses nothing. Do not raise the profile `VERSION` without adding the old one to `KEPT_VERSIONS`: that would wipe everyone's coins.
    - The podium (`src/components/podium/`) is the only end screen. Modes do not have their own.

@@ -3,6 +3,8 @@
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { ExtrudeGeometry, Shape, type Group } from "three";
+import type { MotionRef } from "./characters/motion";
+import { NashamaShades, PetraCrown } from "./JordanItems";
 
 const GOLD = "#ffc62e";
 
@@ -12,7 +14,7 @@ function Gold({ glow = 0.25 }: { glow?: number }) {
 
 function Crown() {
   const ref = useRef<Group>(null);
-  // The priciest hat floats, turns and glitters.
+  // Floats, turns and glitters.
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
     if (!ref.current) return;
@@ -54,7 +56,7 @@ function Crown() {
 }
 
 /** Hats sit on y = 0 and fit a head about 0.32 wide there. Each character scales its own socket. */
-export function Hat({ id }: { id: string }) {
+export function Hat({ id, motion }: { id: string; motion: MotionRef }) {
   switch (id) {
     case "cap":
       return (
@@ -118,6 +120,8 @@ export function Hat({ id }: { id: string }) {
       );
     case "crown":
       return <Crown />;
+    case "petra":
+      return <PetraCrown motion={motion} />;
     default:
       return null;
   }
@@ -135,7 +139,7 @@ const STAR = (() => {
 })();
 
 /** Worn in face space: eyes at x = -0.17 and 0.17, mouth just below. */
-export function FaceItem({ id }: { id: string }) {
+export function FaceItem({ id, motion }: { id: string; motion: MotionRef }) {
   switch (id) {
     case "glasses":
       return (
@@ -202,6 +206,8 @@ export function FaceItem({ id }: { id: string }) {
           ))}
         </group>
       );
+    case "nashama":
+      return <NashamaShades motion={motion} />;
     default:
       return null;
   }

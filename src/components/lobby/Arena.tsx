@@ -24,7 +24,7 @@ import { ARENA_HALF_HEIGHT, ARENA_HALF_WIDTH, zoneCenter, zoneOf } from "@/share
 import type { Furniture } from "@/shared/lobby";
 import type { RunForItView } from "@/shared/types";
 import { ZONE_COLORS, ZONE_LETTERS } from "../modes/zones";
-import { Glow } from "./characters/parts";
+import { Glow } from "./characters/effects";
 import { ease } from "./characters/motion";
 import { addFurniture } from "./room/furniture";
 import { Kit, seeded } from "./room/kit";

@@ -7,6 +7,9 @@ export interface CosmeticItem {
   id: string;
   name: string;
   price: number;
+  /** Only shown in the shop. Hats and faces have these when they are something special. */
+  rarity?: Rarity;
+  tagline?: string;
 }
 
 export interface ColorItem extends CosmeticItem {
@@ -74,6 +77,7 @@ export const HATS: readonly CosmeticItem[] = [
   { id: "cone", name: "Party cone", price: 120 },
   { id: "tophat", name: "Top hat", price: 200 },
   { id: "crown", name: "Crown", price: 400 },
+  { id: "petra", name: "Petra Crown", price: 500, rarity: "jordan", tagline: "Lit by candles. Rains gold when you win." },
 ];
 
 export const FACES: readonly CosmeticItem[] = [
@@ -82,6 +86,7 @@ export const FACES: readonly CosmeticItem[] = [
   { id: "moustache", name: "Moustache", price: 90 },
   { id: "starshades", name: "Star shades", price: 160 },
   { id: "monocle", name: "Monocle", price: 220 },
+  { id: "nashama", name: "Nashama Shades", price: 350, rarity: "jordan", tagline: "Our flag, and it flashes when you win." },
 ];
 
 export interface Equipped {

@@ -73,7 +73,7 @@ export default function Ember({ color, hat, face, motion }: CharacterProps) {
       </group>
       <Face motion={motion} item={face} position={[0, 0.72, 0.475]} tilt={-0.2} />
       <group position={[0, 0.98, 0]} scale={1.02}>
-        <Hat id={hat} />
+        <Hat id={hat} motion={motion} />
       </group>
     </group>
   );
