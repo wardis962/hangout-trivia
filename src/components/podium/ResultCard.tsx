@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { play } from "@/lib/sound";
+import { REWARDS, progressOf, type Feats } from "@/shared/cosmetics";
 import type { PodiumPlayer, PodiumView, TeamId } from "@/shared/teamMatch";
-import { CoinIcon } from "../lobby/WardrobeArt";
+import { CoinIcon, ItemIcon } from "../lobby/WardrobeArt";
 import type { Cast } from "./cast";
 import { Names, TEAM_BG, TEAM_TEXT, winnersOf } from "./words";
 
@@ -64,6 +65,31 @@ function MyCoins({ mine, coins, calm }: { mine: PodiumPlayer; coins: number; cal
   );
 }
 
+/** How far the rewards are, for those this game counted toward. */
+function MyRewards({ mine, single, feats }: { mine: PodiumPlayer; single: boolean; feats: Feats }) {
+  const counted = { wins: (single ? mine.coins.wins : mine.coins.bonus) > 0, mvps: mine.mvp && mine.coins.bonus > 0 };
+  // Only the next one of each kind, so the card stays short.
+  const lines = (["wins", "mvps"] as const).flatMap((feat) => {
+    const item = counted[feat] ? REWARDS.find((r) => r.goal.feat === feat && feats[feat] <= r.goal.count) : undefined;
+    return item ? [{ item, goal: item.goal }] : [];
+  });
+  if (lines.length === 0) return null;
+  return (
+    <ul className="flex shrink-0 flex-col gap-1">
+      {lines.map(({ item, goal }) => {
+        const done = feats[goal.feat] >= goal.count;
+        return (
+          <li key={item.id} className={`flex items-center gap-2 rounded-2xl px-3 py-1 text-sm font-extrabold ${done ? "anim-pop bg-ember text-night" : "bg-night/55"}`}>
+            <ItemIcon kind={item.kind} id={item.id} color="#ffb347" className="h-8 w-8 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">{done ? `You earned ${item.name}!` : item.name}</span>
+            <span className="shrink-0 tabular-nums">{done ? "New!" : progressOf(goal, feats)}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 const MEDALS: Record<number, string> = { 1: "bg-ember text-night", 2: "bg-[#cfd8ee] text-night", 3: "bg-[#d98a5c] text-night" };
 
 function Row({ player, me, score, mark }: { player: PodiumPlayer; me: boolean; score: string; mark: React.ReactNode }) {
@@ -119,12 +145,13 @@ interface ResultCardProps {
   playerId: string;
   isLeader: boolean;
   coins: number;
+  feats: Feats;
   calm: boolean;
   className: string;
   onBackToLobby: () => void;
 }
 
-export default function ResultCard({ view, cast, playerId, isLeader, coins, calm, className, onBackToLobby }: ResultCardProps) {
+export default function ResultCard({ view, cast, playerId, isLeader, coins, feats, calm, className, onBackToLobby }: ResultCardProps) {
   const mine = view.players.find((p) => p.playerId === playerId);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -164,6 +191,7 @@ export default function ResultCard({ view, cast, playerId, isLeader, coins, calm
         )}
       </div>
       {mine && <MyCoins mine={mine} coins={coins} calm={calm} />}
+      {mine && <MyRewards mine={mine} single={view.modeId !== null} feats={feats} />}
       {isLeader ? (
         <button className="btn btn-leaf mb-1 shrink-0" onClick={onBackToLobby}>Back to the lounge</button>
       ) : (

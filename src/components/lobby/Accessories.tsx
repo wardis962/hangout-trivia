@@ -5,6 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import { ExtrudeGeometry, Shape, type Group } from "three";
 import type { MotionRef } from "./characters/motion";
 import { NashamaShades, PetraCrown } from "./JordanItems";
+import { GoldenDallah, MansafTray } from "./RewardItems";
 
 const GOLD = "#ffc62e";
 
@@ -122,6 +123,10 @@ export function Hat({ id, motion }: { id: string; motion: MotionRef }) {
       return <Crown />;
     case "petra":
       return <PetraCrown motion={motion} />;
+    case "dallah":
+      return <GoldenDallah motion={motion} />;
+    case "mansaf":
+      return <MansafTray motion={motion} />;
     default:
       return null;
   }

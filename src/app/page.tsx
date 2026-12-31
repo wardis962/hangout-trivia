@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSocket } from "@/lib/socket";
 import {
@@ -11,7 +12,9 @@ import {
   subscribeProfile,
 } from "@/lib/profile";
 import { armSound, play } from "@/lib/sound";
+import Logo from "@/components/ui/Logo";
 import SoundToggle from "@/components/ui/SoundToggle";
+import { TeamMatchArt } from "@/components/match/matchArt";
 import { NICKNAME_MAX_LENGTH, ROOM_CODE_LENGTH, type RoomError } from "@/shared/types";
 
 const ERROR_TEXT: Record<RoomError, string> = {
@@ -100,24 +103,10 @@ export default function HomePage() {
       </div>
 
       <header className="flex flex-col items-center gap-1 pt-2 text-center">
-        <p className="anim-bob text-5xl" aria-hidden>
-          🛋️
-        </p>
-        <h1 className="flex flex-col items-center leading-none">
-          <span className="title-pop text-5xl text-ember">HANGOUT</span>
-          <span className="mt-1 flex gap-1.5" aria-label="Trivia">
-            {"TRIVIA".split("").map((letter, i) => (
-              <span
-                key={i}
-                aria-hidden
-                className="anim-pop title-pop grid h-11 w-10 place-items-center rounded-xl bg-rug text-3xl text-cream shadow-[0_4px_0_var(--color-rug-deep)]"
-                style={{ animationDelay: `${120 + i * 70}ms`, rotate: `${(i % 2 ? 1 : -1) * (3 + (i % 3))}deg` }}
-              >
-                {letter}
-              </span>
-            ))}
-          </span>
+        <h1 className="anim-pop w-full max-w-[19rem]">
+          <Logo className="h-auto w-full" />
         </h1>
+        <p className="text-lg leading-none font-extrabold tracking-wide text-cream">Tasheh <span className="text-ember">trivia</span></p>
         <p className="mt-3 text-sm text-muted">Grab your phones. One of you makes a room, everyone else joins with the code.</p>
       </header>
 
@@ -194,6 +183,19 @@ export default function HomePage() {
           </p>
         )}
       </section>
+
+      <Link
+        href="/teams"
+        onClick={() => play("ready")}
+        className="group anim-rise relative block h-24 shrink-0 overflow-hidden rounded-2xl border-[3px] border-cream bg-team-a text-night shadow-[0_5px_0_rgb(0_0_0/0.55)] outline-none transition-transform focus-visible:ring-4 focus-visible:ring-cream/60 active:translate-y-1 active:shadow-none"
+        style={{ animationDelay: "350ms" }}
+      >
+        <TeamMatchArt className="absolute inset-0 h-full w-full transition-transform duration-200 group-hover:scale-105" />
+        <span className="relative flex h-full w-[60%] flex-col justify-center pl-4">
+          <strong className="text-2xl leading-none font-extrabold">Team Match</strong>
+          <span className="mt-1 text-sm leading-tight font-bold">One screen, two teams. Best on a laptop or TV.</span>
+        </span>
+      </Link>
     </main>
   );
 }

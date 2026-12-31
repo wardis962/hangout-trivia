@@ -9,6 +9,7 @@ import type { PodiumView } from "@/shared/teamMatch";
 import type { GameModeInfo } from "@/shared/types";
 import Label, { LabelLayer } from "../lobby/Label";
 import Actors from "./Actors";
+import type { Feats } from "@/shared/cosmetics";
 import Captions from "./Captions";
 import { FOV, cameraAt, shotsOf, type Pose } from "./camera";
 import { STEP_FRONT, castOf, type Actor } from "./cast";
@@ -23,6 +24,7 @@ interface PodiumShowProps {
   isLeader: boolean;
   /** What I own now, with the coins of this game already in it. */
   coins: number;
+  feats: Feats;
   onBackToLobby: () => void;
 }
 
@@ -81,7 +83,7 @@ function NameTag({ actor, isMe }: { actor: Actor; isMe: boolean }) {
   );
 }
 
-export default function PodiumShow({ podium: latest, modes, playerId, isLeader, coins, onBackToLobby }: PodiumShowProps) {
+export default function PodiumShow({ podium: latest, modes, playerId, isLeader, coins, feats, onBackToLobby }: PodiumShowProps) {
   // The room is sent again whenever anybody comes or goes. The same show must not start over because of that.
   const [podium] = useState(latest);
   const cast = useMemo(() => castOf(podium), [podium]);
@@ -180,6 +182,7 @@ export default function PodiumShow({ podium: latest, modes, playerId, isLeader, 
           playerId={playerId}
           isLeader={isLeader}
           coins={coins}
+          feats={feats}
           calm={calm}
           className="podium-card z-20"
           onBackToLobby={onBackToLobby}

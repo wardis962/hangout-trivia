@@ -58,7 +58,7 @@ const SIDES: { rotation: [number, number, number]; add: number }[] = [
 const trailRate = (m: Motion): number => (m.moving ? 22 : 2.5);
 const winRate = (m: Motion): number => (!m.moving && m.pose === "cheer" ? 40 : 0);
 
-/** Legendary. A living die: drops in from the sky, tumbles as it walks, and wins with a show. */
+/** Level 4. A living die: drops in from the sky, tumbles as it walks, and wins with a show. */
 export default function Rollo({ color, hat, face, motion }: CharacterProps) {
   const root = useRef<Group>(null);
   const cube = useRef<Group>(null);

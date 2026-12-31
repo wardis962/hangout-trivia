@@ -31,7 +31,8 @@ export type SoundName =
   | "riser"
   | "thud"
   | "coin"
-  | "slap";
+  | "slap"
+  | "kick";
 
 const MUTE_KEY = "hangout-trivia:muted";
 let ctx: AudioContext | null = null;
@@ -284,6 +285,10 @@ const SOUNDS: Record<SoundName, () => void> = {
     noise(0.07, 4200, 1300, 0.75);
     noise(0.16, 1500, 300, 0.3, 0.02);
     notes([{ freq: 260, to: 70, dur: 0.14, type: "square", gain: 0.14 }]);
+  },
+  kick: () => {
+    notes([{ freq: 210, to: 75, dur: 0.12, type: "sine", gain: 0.4 }]);
+    noise(0.05, 1800, 500, 0.25);
   },
   coin: () => notes([{ freq: 1318, dur: 0.05, type: "square", gain: 0.035 }, { freq: 1976, at: 0.03, dur: 0.09, type: "square", gain: 0.035 }]),
 };

@@ -90,7 +90,7 @@ export default function Avatar({ player, isMe, controller, performance, slap, on
   // One-off animations: a hop when readying up, a spin when changing outfit.
   const look = Object.values(player.equipped).join("/");
   // A hat on top of the shemagh would hide behind the name.
-  const tall = player.equipped.character === "nashmi" && player.equipped.hat !== "none";
+  const tall = ["nashmi", "glim", "jamal"].includes(player.equipped.character) && player.equipped.hat !== "none";
   const seenRef = useRef({ look, ready: player.ready });
   const hopRef = useRef(0);
   const spinRef = useRef(0);

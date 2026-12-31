@@ -9,11 +9,14 @@ import {
   FACES,
   HATS,
   findColor,
+  LEVEL_NAMES,
   findItem,
+  levelOf,
+  progressOf,
   type CosmeticItem,
   type CosmeticKind,
   type Equipped,
-  type Rarity,
+  type Level,
 } from "@/shared/cosmetics";
 import { buyCosmetic, equipCosmetic, type GuestProfile } from "@/lib/profile";
 import { play } from "@/lib/sound";
@@ -29,13 +32,23 @@ const TABS: { kind: CosmeticKind; label: string; items: readonly CosmeticItem[];
   { kind: "face", label: "Face", items: FACES, button: "btn-leaf", ring: "border-leaf" },
 ];
 
-const RARITY: Record<Rarity, { label: string; text: string }> = {
-  common: { label: "Common", text: "text-muted" },
-  rare: { label: "Rare", text: "text-leaf" },
-  epic: { label: "Epic", text: "text-[#c79bff]" },
-  legendary: { label: "Legendary", text: "text-ember" },
-  jordan: { label: "Jordan special", text: "text-[#ff8b94]" },
+/** Every level has its own light: text, badge and the glow behind the tile. */
+const LEVELS: Record<Level, { text: string; badge: string; tile: string }> = {
+  1: { text: "text-muted", badge: "bg-black/40 text-muted", tile: "" },
+  2: { text: "text-leaf", badge: "bg-leaf text-night", tile: "bg-[radial-gradient(circle_at_50%_30%,rgb(76_195_138/0.3),transparent_70%)]" },
+  3: { text: "text-[#7cc4ff]", badge: "bg-[#7cc4ff] text-night", tile: "bg-[radial-gradient(circle_at_50%_30%,rgb(124_196_255/0.34),transparent_72%)]" },
+  4: { text: "text-[#c79bff]", badge: "bg-[#c79bff] text-night", tile: "bg-[radial-gradient(circle_at_50%_30%,rgb(199_155_255/0.4),transparent_75%)]" },
+  5: { text: "text-[#ffd34f]", badge: "bg-gradient-to-b from-[#ffe9a0] to-[#f0a52e] text-night", tile: "bg-[radial-gradient(circle_at_50%_30%,rgb(255_198_46/0.5),transparent_78%)]" },
 };
+
+function Stars({ level }: { level: Level }) {
+  return (
+    <span className={`flex shrink-0 flex-col items-end text-sm leading-tight ${LEVELS[level].text}`} aria-label={`Level ${level}, ${LEVEL_NAMES[level]}`}>
+      <span aria-hidden>{"★".repeat(level)}<span className="opacity-25">{"★".repeat(5 - level)}</span></span>
+      <span aria-hidden>{LEVEL_NAMES[level]}</span>
+    </span>
+  );
+}
 
 const tile = (on: boolean, ring: string): string =>
   `flex w-full flex-col items-center rounded-2xl border-[3px] px-1 text-center font-extrabold transition-[background-color] outline-none focus-visible:ring-4 focus-visible:ring-cream/60 ${
@@ -58,9 +71,12 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
   const buddy = kind === "character" ? CHARACTERS.find((c) => c.id === picked.id) : undefined;
   const paint = findColor(trying.color)?.hex ?? COLORS[0].hex;
 
+  const level = levelOf(picked);
   const isOwned = owned.has(picked.id);
   const isWorn = profile.equippedCosmetics[kind] === picked.id;
   const missing = picked.price - profile.coins;
+  const goal = isOwned ? undefined : picked.goal;
+  const left = goal ? goal.count - profile.feats[goal.feat] : 0;
 
   function confirm(): void {
     if (!isOwned) {
@@ -93,13 +109,13 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
             <div className="relative h-[clamp(6rem,calc(40dvh-8.5rem),15rem)] shrink-0 sm:h-auto sm:min-h-0 sm:flex-1">
               <WardrobeBackdrop kind={kind} className="absolute inset-0 h-full w-full" />
               <div className="absolute inset-0">
-                <WardrobePreview equipped={trying} />
+                <WardrobePreview equipped={trying} level={level} />
               </div>
             </div>
             <div className="flex shrink-0 flex-col gap-1 px-4 pt-2.5 pb-3" aria-live="polite">
-              <h3 className="flex items-baseline justify-between gap-2 text-2xl leading-tight font-extrabold">
+              <h3 className="flex items-center justify-between gap-2 text-2xl leading-tight font-extrabold">
                 {picked.name}
-                {picked.rarity && <span className={`shrink-0 text-base ${RARITY[picked.rarity].text}`}>{RARITY[picked.rarity].label}</span>}
+                <Stars level={level} />
               </h3>
               <p className="leading-snug font-semibold text-cream/85">
                 {picked.tagline ? picked.tagline : isWorn ? "You're wearing this now." : isOwned ? "Yours to wear any time." : "Trying it on is free."}
@@ -139,10 +155,13 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
             <ul className="grid min-h-0 flex-1 grid-cols-3 content-start gap-2 overflow-y-auto rounded-2xl">
               {tab.items.map((item) => {
                 const chosen = item.id === picked.id;
+                const itemLevel = levelOf(item);
                 const worn = profile.equippedCosmetics[kind] === item.id;
                 const hex = kind === "color" ? findColor(item.id)?.hex : undefined;
                 return (
-                  <li key={item.id}>
+                  <li key={item.id} className="relative">
+                    <span aria-hidden className={`pointer-events-none absolute inset-0 rounded-2xl ${LEVELS[itemLevel].tile}`} />
+                    <span className={`pointer-events-none absolute top-1.5 left-1.5 z-10 rounded-full px-1.5 text-[0.65rem] leading-4 font-extrabold ${LEVELS[itemLevel].badge}`}>Lv {itemLevel}</span>
                     <button
                       type="button"
                       aria-pressed={chosen}
@@ -161,6 +180,8 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
                           </span>
                         ) : owned.has(item.id) ? (
                           "Owned"
+                        ) : item.goal ? (
+                          <span className="text-[#ffe08a]">🏆 {progressOf(item.goal, profile.feats)}</span>
                         ) : (
                           <>
                             <CoinIcon /> <span className="text-ember">{item.price}</span>
@@ -176,13 +197,15 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
             <button
               type="button"
               className={`btn btn-lg mb-1.5 w-full shrink-0 [@media(max-height:480px)]:!py-2.5 ${tab.button}`}
-              disabled={isWorn || (!isOwned && missing > 0)}
+              disabled={isWorn || goal !== undefined || (!isOwned && missing > 0)}
               onClick={confirm}
             >
               {isWorn ? (
                 `Wearing ${picked.name}`
               ) : isOwned ? (
                 `Wear ${picked.name}`
+              ) : goal ? (
+                goal.feat === "wins" ? `Win ${left} more ${left === 1 ? "game" : "games"}` : `Be MVP ${left} more ${left === 1 ? "time" : "times"}`
               ) : missing > 0 ? (
                 `${missing} more ${missing === 1 ? "coin" : "coins"} needed`
               ) : (

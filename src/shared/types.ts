@@ -2,9 +2,12 @@
 // Never put server-only data (e.g. correctIndex, validAnswers) in these types.
 
 import type { RUN_FOR_IT } from "./arena";
+import type { BoardAction, BoardSetup, BoardView } from "./board";
 import type { Equipped } from "./cosmetics";
+import type { Ball, Kick } from "./ball";
 import type { Slap } from "./slap";
 import type { MatchView, PodiumView, TeamId } from "./teamMatch";
+import type { RareTier, THROUGH_THE_ROOF } from "./throughTheRoof";
 import type { MapId, Pin, WHERE_IN_JORDAN } from "./whereInJordan";
 
 /**
@@ -62,6 +65,9 @@ export interface Payout {
   id: string;
   /** By player id. */
   coins: Record<string, number>;
+  /** Who this counts as a win for, toward the rewards. Empty for a single game of a Team Match. */
+  winners: string[];
+  mvp: string | null;
 }
 
 export type AnswerOutcome = "unique" | "duplicate" | "invalid" | "blank";
@@ -241,7 +247,29 @@ export interface HowMuchView {
   scores: { playerId: string; score: number }[];
 }
 
-export type GameView = NoDuplicatesView | HotPotatoView | RunForItView | WhereInJordanView | BluffView | HowMuchView;
+export interface ThroughTheRoofView {
+  modeId: typeof THROUGH_THE_ROOF;
+  /** launch: the sofa goes off, and everybody sees how rare their answer was. */
+  stage: "answer" | "launch" | "results";
+  round: number;
+  totalRounds: number;
+  prompt: string;
+  msLeft: number;
+  /** Only your own, and not how rare it is. `corrected`: we fixed the spelling. */
+  myAnswer: { name: string; corrected: boolean } | null;
+  /** Your last try that did not count. With `options` it means "did you mean", without it is not on the list. */
+  myTry: { text: string; options: string[]; count: number } | null;
+  doneIds: string[];
+  /** Highest first. Empty until the launch, like everything below. */
+  jumps: { playerId: string; answer: string; tier: RareTier | null; points: number }[];
+  /** About the golden answer, if somebody found it. The best answers nobody gave stay secret. */
+  goldenFact: string | null;
+  /** Who has seen enough of the reveal. Once that is everyone, the game moves on. */
+  nextIds: string[];
+  scores: { playerId: string; score: number }[];
+}
+
+export type GameView = NoDuplicatesView | HotPotatoView | RunForItView | WhereInJordanView | BluffView | HowMuchView | ThroughTheRoofView;
 
 export const ANSWER_MAX_LENGTH = 40;
 
@@ -287,6 +315,9 @@ export interface ClientToServerEvents {
   "player:equip": (payload: Equipped) => void;
   /** Lounge only. Too soon after the last one, it is ignored. */
   "player:slap": (payload: { targetId: string }) => void;
+  /** `soft`: it rolled against me. */
+  "player:kick": (payload: { angle: number; soft: boolean }) => void;
+  "ball:where": (ack: (ball: Ball) => void) => void;
   /** LOBBY -> MODE_SELECT. Leader only; all other connected players must be ready. */
   "leader:openModeSelect": (ack: (result: Ack<null>) => void) => void;
   "leader:selectMode": (
@@ -312,6 +343,11 @@ export interface ClientToServerEvents {
   "mode:vote": (payload: { option: number }, ack: (result: Ack<null>) => void) => void;
   /** "I have seen enough of this reveal." */
   "mode:next": (ack: (result: Ack<null>) => void) => void;
+  /** Team Match on one screen. It has no room: the screen that started the board plays it. */
+  "board:start": (payload: BoardSetup, ack: (result: Ack<BoardView>) => void) => void;
+  /** Goes on with a board after a refresh or a lost connection. */
+  "board:open": (payload: { boardId: string }, ack: (result: Ack<BoardView>) => void) => void;
+  "board:act": (payload: BoardAction, ack: (result: Ack<null>) => void) => void;
 }
 
 export interface ServerToClientEvents {
@@ -321,6 +357,8 @@ export interface ServerToClientEvents {
   /** Lightweight position updates at ~12 Hz while someone is moving. */
   "lobby:positions": (positions: PlayerPosition[]) => void;
   "lobby:slap": (slap: Slap) => void;
+  "lobby:ball": (kick: Kick) => void;
+  "board:state": (view: BoardView) => void;
 }
 
 export type InterServerEvents = Record<string, never>;

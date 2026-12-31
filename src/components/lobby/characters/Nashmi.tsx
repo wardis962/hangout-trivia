@@ -21,6 +21,7 @@ import {
 } from "three";
 import { Hat } from "../Accessories";
 import { Kit } from "../room/kit";
+import { Cloth, type Sheet } from "./cloth";
 import { ADD_LIGHT, Glow, Particles } from "./effects";
 import { LEAN, WALK_RATE, ease, type Motion } from "./motion";
 import { Face, type CharacterProps } from "./parts";
@@ -34,7 +35,7 @@ const WHITE = [255, 250, 243];
 
 const HEAD_Y = 1.12;
 const HEAD_R = 0.4;
-const SHOULDER_X = 0.27;
+const SHOULDER_X = 0.3;
 const SHOULDER_Y = 0.66;
 const SLEEVE = 0.34;
 
@@ -67,6 +68,12 @@ const CHECK_BORDER = weave(16, 128, true);
 
 type Point = [number, number, number];
 
+/** Every point of a grid made by `cloth` knows its row, and so how freely it hangs. */
+const sheetOf = (columns: number, rows: number, repeat: number, at: (u: number, v: number) => Point): Sheet => ({
+  geometry: cloth(columns, rows, repeat, at),
+  hang: Float32Array.from({ length: (columns + 1) * (rows + 1) }, (_, i) => Math.floor(i / (columns + 1)) / rows),
+});
+
 /** A sheet of cloth. `at` places every point: u goes across, v from the top (0) to the hem (1). */
 function cloth(columns: number, rows: number, repeat: number, at: (u: number, v: number) => Point): BufferGeometry {
   const points: number[] = [];
@@ -91,29 +98,35 @@ function cloth(columns: number, rows: number, repeat: number, at: (u: number, v:
 
 /** Half of the gap for the face, in radians. */
 const OPENING = 1.08;
-/** Around the sides and the back, down to the shoulders. Relative to the middle of the head. */
+/**
+ * Around the sides and the back. It falls straight along the cheeks, lies on the shoulders in deep
+ * folds, and ends in a point on the back, like a square cloth folded over.
+ */
 const drapeAt = (u: number, v: number): Point => {
   const a = OPENING + u * (Math.PI * 2 - OPENING * 2);
   const back = (1 - Math.cos(a)) / 2;
-  const r = 0.4 + 0.13 * Math.sqrt(v) + 0.07 * v + Math.sin(a * 9) * 0.022 * v;
-  return [Math.sin(a) * r, 0.19 - v * (0.58 + back * 0.17), Math.cos(a) * r];
+  const onShoulder = Math.max(0, v - 0.55) ** 2 * Math.abs(Math.sin(a)) * 0.42;
+  const folds = Math.sin(a * 8 + v * 0.8) * 0.034 * v ** 1.3 + Math.sin(a * 3 + 1) * 0.012 * v;
+  const r = 0.405 + 0.055 * Math.sqrt(v) + onShoulder + folds;
+  return [Math.sin(a) * r, 0.19 - v * (0.5 + 0.34 * back ** 4), Math.cos(a) * r];
 };
-/** The end that hangs down in front. */
+/** The end that hangs down in front, rolled in at its edges. */
 const tailAt = (u: number, v: number): Point => [
-  0.21 + u * 0.24 + v * 0.03,
-  -0.02 - v * 0.62,
-  0.35 + v * 0.13 - (u - 0.35) ** 2 * 0.5 + Math.sin(u * 9) * 0.012 * v,
+  0.23 + (u - 0.5) * (0.24 - v * 0.05) + 0.1 + v * 0.02,
+  -0.02 - v * (0.62 + 0.05 * Math.sin(u * 3)),
+  0.33 + v * 0.1 - (u - 0.4) ** 2 * 0.45 + Math.sin(u * 11) * 0.02 * v,
 ];
 const CAP = new SphereGeometry(0.45, 28, 10, 0, Math.PI * 2, 0, Math.PI * 0.37);
-const DRAPE = cloth(44, 8, 12, drapeAt);
-const TAIL = cloth(8, 10, 2, tailAt);
-const tassels = (count: number, at: (u: number) => Point): BufferGeometry => {
+const DRAPE = sheetOf(56, 8, 12, drapeAt);
+const TAIL = sheetOf(10, 10, 2, tailAt);
+const tassels = (count: number, at: (u: number) => Point): Sheet => {
   const kit = new Kit();
   for (let i = 0; i < count; i++) {
     const [x, y, z] = at((i + 0.5) / count);
     kit.ball(0.02, { at: [x, y - 0.025, z], scale: [0.8, 1.9, 0.8], color: "#fffaf3" }, 6);
   }
-  return kit.build();
+  const geometry = kit.build();
+  return { geometry, hang: new Float32Array(geometry.attributes.position.count).fill(1) };
 };
 const DRAPE_TASSELS = tassels(26, (u) => drapeAt(u, 1));
 const TAIL_TASSELS = tassels(6, (u) => tailAt(u, 1));
@@ -129,15 +142,28 @@ const AGAL = (() => {
 
 // ---- The man himself ----
 
+/** Chest and shoulders, wider than the waist. The skirt below is loose cloth. */
 const ROBE = (() => {
   const kit = new Kit();
-  kit.spin([[0.02, 0.1], [0.43, 0.1], [0.425, 0.16], [0.35, 0.45], [0.31, 0.62], [0.24, 0.74], [0.02, 0.78]], { color: "#eeeaf0", top: "#ffffff" }, 24);
-  kit.ring(0.235, 0.032, { at: [0, 0.735, 0.03], turn: [Math.PI / 2 + 0.15, 0, 0], color: "#ffffff" });
+  const white = { color: "#eeeaf0", top: "#ffffff" };
+  kit.spin([[0.275, 0.38], [0.29, 0.47], [0.312, 0.56], [0.315, 0.63], [0.28, 0.71], [0.2, 0.765], [0.02, 0.79]], { ...white, scale: [1.12, 1, 0.92] }, 28);
+  kit.ring(0.215, 0.032, { at: [0, 0.745, 0.03], turn: [Math.PI / 2 + 0.15, 0, 0], color: "#ffffff" });
   // The placket, with its buttons.
-  kit.soft([0.075, 0.3, 0.02], { at: [0, 0.545, 0.335], turn: [-0.22, 0, 0], color: "#efe9dd" }, 0.01);
-  for (const y of [0.64, 0.55, 0.46]) kit.ball(0.015, { at: [0, y, 0.352 + (0.6 - y) * 0.2], color: "#c9b98f" }, 6);
+  kit.soft([0.07, 0.25, 0.02], { at: [0, 0.58, 0.283], turn: [0.06, 0, 0], color: "#e6dfd0" }, 0.01);
+  for (const y of [0.67, 0.59, 0.51]) kit.ball(0.015, { at: [0, y, 0.296], color: "#c9a34f" }, 6);
+  // A pocket with a pen in it: he always has one.
+  kit.within({ at: [-0.165, 0.57, 0.255], turn: [0.02, -0.55, 0] }, () => {
+    kit.soft([0.12, 0.11, 0.018], { color: "#e6dfd0", top: "#f4efe6" }, 0.008);
+    kit.tube(0.011, 0.011, 0.09, { at: [0.025, 0.05, 0.004], color: "#2458c9" }, 8);
+    kit.box([0.007, 0.05, 0.008], { at: [0.025, 0.055, 0.018], color: "#ffc62e" });
+  });
   return kit.build();
 })();
+const SKIRT = sheetOf(48, 6, 1, (u, v) => {
+  const a = u * Math.PI * 2;
+  const r = 0.275 + 0.065 * v ** 0.8 + Math.sin(a * 9) * 0.02 * v;
+  return [Math.sin(a) * r * 1.12, 0.385 - v * 0.29, Math.cos(a) * r * 0.95];
+});
 
 /** The beard: a shell along the jaw, high at the ears and low under the mouth. */
 const BEARD = (() => {
@@ -153,10 +179,16 @@ const BEARD = (() => {
     return [Math.sin(a) * Math.cos(up) * r * 1.05, Math.sin(up) * r, Math.cos(a) * Math.cos(up) * r];
   });
 })();
-/** In face space, like the items people wear on their face. */
+/** With his nose. In face space, like the items people wear on their face. */
 const MOUSTACHE = (() => {
   const kit = new Kit();
   for (const s of [-1, 1]) kit.ball(0.05, { at: [s * 0.05, -0.078, 0.02], turn: [0, 0, s * -0.28], scale: [1.25, 0.34, 0.5], color: HAIR }, 10);
+  // The ends are twirled up.
+  for (const s of [-1, 1]) {
+    kit.ball(0.024, { at: [s * 0.115, -0.079, 0.012], turn: [0, 0, s * 0.5], scale: [1.4, 0.7, 0.7], color: HAIR }, 8);
+    kit.ball(0.017, { at: [s * 0.143, -0.058, 0.004], scale: [0.75, 1.3, 0.7], color: HAIR }, 8);
+  }
+  kit.ball(0.05, { at: [0, -0.03, 0.035], scale: [0.85, 0.95, 0.9], color: "#cd8f62", top: "#e0aa80" }, 12);
   return kit.build();
 })();
 const BROW = (() => {
@@ -218,8 +250,11 @@ export default function Nashmi({ color, hat, face, motion }: CharacterProps) {
   const root = useRef<Group>(null);
   const body = useRef<Group>(null);
   const head = useRef<Group>(null);
-  const drape = useRef<Group>(null);
-  const tail = useRef<Group>(null);
+  /** His hand on the cloth: what it gets pushed by. */
+  const drapeFlick = useRef<[number, number, number, number]>([0, 0, 0, 0]);
+  const tailFlick = useRef<[number, number, number, number]>([0, 0, 0, 0]);
+  const flicked = useRef(-1);
+  const lastStep = useRef(-1);
   const agal = useRef<Group>(null);
   const brows = useRef<Group>(null);
   const feet = useRef<Group>(null);
@@ -261,7 +296,12 @@ export default function Nashmi({ color, hat, face, motion }: CharacterProps) {
 
     const clapping = pose === "idle" && !m.moving && m.clapping === true;
     const fixing = pose === "idle" && !m.moving && !clapping ? t % FIX_EVERY : FIX_FOR;
-    const fix = fixing < FIX_FOR ? Math.sin((fixing / FIX_FOR) * Math.PI) : 0;
+    const gesture = fixing < FIX_FOR ? Math.sin((fixing / FIX_FOR) * Math.PI) : 0;
+    // By turns he straightens his agal and throws the end of his shemagh.
+    const round = Math.floor(t / FIX_EVERY);
+    const tossing = round % 2 === 0;
+    const fix = tossing ? 0 : gesture;
+    const toss = tossing ? gesture : 0;
 
     if (root.current) {
       root.current.position.y = hop + (m.moving ? Math.abs(strut) * 0.07 : 0);
@@ -280,23 +320,24 @@ export default function Nashmi({ color, hat, face, motion }: CharacterProps) {
     if (head.current) {
       const nod = pose === "slump" ? 0.16 : dance ? Math.sin(part * Math.PI) * -0.1 : 0;
       head.current.rotation.x = ease(head.current.rotation.x, nod, dt, 10);
-      const turn = pose === "thinking" ? Math.sin(t * 1.3) * 0.16 : pose === "slump" ? Math.sin(t * 2.4) * 0.14 : fix * 0.16;
+      const turn = pose === "thinking" ? Math.sin(t * 1.3) * 0.16 : pose === "slump" ? Math.sin(t * 2.4) * 0.14 : fix * 0.16 - toss * 0.22;
       head.current.rotation.y = ease(head.current.rotation.y, turn, dt, 8);
-      head.current.rotation.z = ease(head.current.rotation.z, pose === "thinking" ? 0.09 : fix * -0.06, dt, 8);
+      head.current.rotation.z = ease(head.current.rotation.z, pose === "thinking" ? 0.09 : fix * -0.06 + toss * 0.07, dt, 8);
     }
 
-    // The cloth comes after: it trails behind a walk and swings out in a dance.
-    if (drape.current) {
-      const flutter = Math.sin(t * 9) * 0.035;
-      drape.current.rotation.x = ease(drape.current.rotation.x, m.moving ? 0.16 + flutter : dance ? hop * 0.5 : Math.sin(t * 1.4) * 0.012, dt, 7);
-      drape.current.rotation.z = ease(drape.current.rotation.z, dance ? side * 0.12 : 0, dt, 6);
-      const wide = ease(drape.current.scale.x, 1 + (dance ? 0.1 * Math.sin(part * Math.PI) : 0) + (1 - inn) * 0.35, dt, 12);
-      drape.current.scale.set(wide, 1, wide);
+    // The cloth swings by itself. This is only his hand, and the stomp that shakes it.
+    if (toss > 0 && fixing > FIX_FOR * 0.45 && flicked.current !== round) {
+      flicked.current = round;
+      tailFlick.current = [3.4, 0.8, 0, 1.6];
+      drapeFlick.current = [1.1, 0, -1.8, 0.7];
     }
-    if (tail.current) {
-      tail.current.rotation.z = ease(tail.current.rotation.z, dance ? side * 0.22 : m.moving ? strut * 0.1 : Math.sin(t * 1.7) * 0.03, dt, 8);
-      tail.current.rotation.x = ease(tail.current.rotation.x, -hop * 0.9, dt, 10);
+    if (dance && step !== lastStep.current) {
+      const hard = step % 3 === 0 && step > 0 ? 1.6 : 0.7;
+      drapeFlick.current = [-side * 0.8 * hard, 0, side * 1.6 * hard, 1.5 * hard];
+      tailFlick.current = [-side * 1.6 * hard, 0.9 * hard, 0, 0.8];
     }
+    lastStep.current = dance ? step : -1;
+    if (pose === "panic") drapeFlick.current[3] = Math.sin(t * 30) * 0.5;
     if (agal.current) {
       // Scared out of its place: up in the air, turning, and back on.
       const jump = pose === "panic" ? Math.abs(Math.sin(t * 6.5)) : 0;
@@ -334,8 +375,10 @@ export default function Nashmi({ color, hat, face, motion }: CharacterProps) {
       left.set(-open, 0.66, 0.5);
     } else {
       const swing = m.moving ? strut * 0.2 : 0;
-      right.set(0.48, 0.42, 0.16 + swing);
-      left.set(-0.47, 0.38, 0.1 - swing);
+      right.set(0.49, 0.42, 0.16 + swing);
+      left.set(-0.48, 0.38, 0.1 - swing);
+      // Takes the end of the shemagh, then sweeps it out to the side.
+      if (toss > 0) right.lerp(fixing < FIX_FOR * 0.45 ? reach.set(0.33, 0.78, 0.5) : reach.set(0.66, 0.98, 0.2), Math.min(1, toss * 1.7));
       if (fix > 0) left.lerp(reach.set(-0.53, HEAD_Y + 0.08, 0.2), Math.min(1, fix * 1.6));
     }
     now.current.forEach((hand, i) => {
@@ -395,6 +438,7 @@ export default function Nashmi({ color, hat, face, motion }: CharacterProps) {
           <mesh geometry={ROBE}>
             <meshStandardMaterial vertexColors roughness={0.8} emissive={CLOTH_GLOW} />
           </mesh>
+          <Cloth sheet={SKIRT} color="#f4f1f4" emissive={CLOTH_GLOW} gain={0.45} solid={0.24} />
           {[-1, 1].map((s, i) => (
             <group key={s}>
               <group ref={(g) => { arms.current[i] = g; }} position={[s * SHOULDER_X, SHOULDER_Y, 0]}>
@@ -442,22 +486,8 @@ export default function Nashmi({ color, hat, face, motion }: CharacterProps) {
             <mesh geometry={CAP} rotation={[-0.1, 0, 0]} scale={[1.04, 1, 1.02]}>
               <meshStandardMaterial map={CHECK} map-repeat={[14, 5]} roughness={0.85} side={DoubleSide} />
             </mesh>
-            <group ref={drape}>
-              <mesh geometry={DRAPE}>
-                <meshStandardMaterial map={CHECK_BORDER} roughness={0.85} side={DoubleSide} />
-              </mesh>
-              <mesh geometry={DRAPE_TASSELS}>
-                <meshStandardMaterial vertexColors roughness={0.9} />
-              </mesh>
-            </group>
-            <group ref={tail}>
-              <mesh geometry={TAIL}>
-                <meshStandardMaterial map={CHECK_BORDER} roughness={0.85} side={DoubleSide} />
-              </mesh>
-              <mesh geometry={TAIL_TASSELS}>
-                <meshStandardMaterial vertexColors roughness={0.9} />
-              </mesh>
-            </group>
+            <Cloth sheet={DRAPE} trim={DRAPE_TASSELS} map={CHECK_BORDER} solid={0.415} flick={drapeFlick} />
+            <Cloth sheet={TAIL} trim={TAIL_TASSELS} map={CHECK_BORDER} gain={1.5} solid={0.42} flick={tailFlick} />
             <group ref={agal} position={[0, 0.2, 0]}>
               <mesh geometry={AGAL}>
                 <meshStandardMaterial vertexColors roughness={0.55} />

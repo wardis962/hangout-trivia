@@ -342,20 +342,16 @@ const ADRIFT = (() => {
   const lit = new Kit();
   const pieces: { item: Furniture; at: [number, number, number]; turn: [number, number, number] }[] = [
     { item: { kind: "bookshelf", x: 0, y: 0, halfW: 1.1, halfH: 0.4 }, at: [-7.4, -3, -6], turn: [0.25, 0.5, -0.3] },
-    { item: { kind: "armchair", x: 0.01, y: 0, halfW: 0.6, halfH: 0.6 }, at: [2.9, -4.2, 7.2], turn: [-0.3, 0.9, 0.35] },
-    { item: { kind: "sofa", x: -1, y: 0, halfW: 0.7, halfH: 1.8 }, at: [8, -3, 1], turn: [0.3, 0.3, 0.25] },
+    { item: { kind: "armchair", facing: "left", x: 0, y: 0, halfW: 0.6, halfH: 0.6 }, at: [2.9, -4.2, 7.2], turn: [-0.3, 0.9, 0.35] },
+    { item: { kind: "sofa", facing: "right", x: 0, y: 0, halfW: 0.7, halfH: 1.8 }, at: [8, -3, 1], turn: [0.3, 0.3, 0.25] },
     { item: { kind: "lamp", x: 0, y: 0, halfW: 0.25, halfH: 0.25 }, at: [-2.4, -5, -9.2], turn: [0.3, 0, 0.5] },
     { item: { kind: "tv", x: 0, y: 0, halfW: 1.5, halfH: 0.55 }, at: [7.8, -4, -7], turn: [0.2, -0.5, 0.25] },
-    { item: { kind: "plant", x: 1, y: 1, halfW: 0.45, halfH: 0.45 }, at: [2.8, -5, -9.4], turn: [-0.3, 0, -0.4] },
-    { item: { kind: "plant", x: -1, y: 1, halfW: 0.45, halfH: 0.45 }, at: [-6.8, -3, 5.5], turn: [0.4, 0, 0.4] },
-    { item: { kind: "armchair", x: -0.01, y: 0, halfW: 0.6, halfH: 0.6 }, at: [-8.6, -3, 0.5], turn: [0.3, 0.3, -0.4] },
+    { item: { kind: "plant", plant: "tree", x: 0, y: 0, halfW: 0.45, halfH: 0.45 }, at: [2.8, -5, -9.4], turn: [-0.3, 0, -0.4] },
+    { item: { kind: "coffee", x: 0, y: 0, halfW: 0.62, halfH: 0.62 }, at: [-6.8, -3, 5.5], turn: [0.5, 0, 0.35] },
+    { item: { kind: "chess", x: 0, y: 0, halfW: 0.72, halfH: 0.55 }, at: [-8.4, -3, 0.5], turn: [0.45, 0.3, -0.35] },
   ];
   for (const { item, at, turn } of pieces) {
-    // Pieces place themselves by x and y, so cancel that out first.
-    const undo: [number, number, number] = [-item.x, 0, -item.y];
-    solid.within({ at, turn }, () =>
-      solid.within({ at: undo }, () => lit.within({ at, turn }, () => lit.within({ at: undo }, () => addFurniture(solid, lit, item)))),
-    );
+    solid.within({ at, turn }, () => lit.within({ at, turn }, () => addFurniture(solid, lit, item)));
   }
   return { solid: solid.build(), lit: lit.build() };
 })();

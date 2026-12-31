@@ -31,6 +31,8 @@ import {
   setTeam,
   shuffleTeams,
   slapPlayer,
+  kickBall,
+  whereIsBall,
   startMatch,
   toRoomState,
 } from "./roomManager";
@@ -138,6 +140,22 @@ export function registerSocketHandlers(io: TypedServer): void {
       if (!roomCode || !playerId) return;
       const slap = slapPlayer(roomCode, playerId, payload?.targetId, Date.now());
       if (slap) io.to(roomCode).emit("lobby:slap", slap);
+    });
+
+    socket.on("player:kick", (payload) => {
+      const { roomCode, playerId } = socket.data;
+      if (!roomCode || !playerId) return;
+      const now = Date.now();
+      const kick = kickBall(roomCode, playerId, payload?.angle, payload?.soft, now);
+      if (kick) return void io.to(roomCode).emit("lobby:ball", kick);
+      // Their screen has already kicked it: put it back.
+      const ball = whereIsBall(roomCode, now);
+      if (ball) socket.emit("lobby:ball", { ...ball, playerId });
+    });
+
+    socket.on("ball:where", (ack) => {
+      const ball = whereIsBall(socket.data.roomCode, Date.now());
+      if (ball && typeof ack === "function") ack(ball);
     });
 
     socket.on("player:equip", (payload) => {

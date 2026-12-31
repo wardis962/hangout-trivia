@@ -287,6 +287,12 @@ body {
     opacity: 1;
   }
 }
+/* In the units of the logo, which is 2160 wide. */
+@keyframes logo-bob {
+  50% {
+    transform: translateY(-26px);
+  }
+}
 @keyframes bob {
   0%,
   100% {
@@ -345,6 +351,9 @@ body {
   }
   .anim-bob {
     animation: bob 2.4s ease-in-out infinite;
+  }
+  .logo-bob {
+    animation: logo-bob 2.4s ease-in-out infinite;
   }
   .anim-swap {
     animation: swap-in 260ms cubic-bezier(0.2, 1.5, 0.4, 1);

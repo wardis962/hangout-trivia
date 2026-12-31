@@ -3,10 +3,12 @@ import {
   DEFAULT_EQUIPPED,
   STARTING_COINS,
   FREE_ITEM_IDS,
+  earnedBy,
   findItem,
   isValidEquipped,
   type CosmeticKind,
   type Equipped,
+  type Feats,
 } from "@/shared/cosmetics";
 import type { Payout } from "@/shared/types";
 
@@ -22,6 +24,8 @@ export interface GuestProfile {
   equippedCosmetics: Equipped;
   /** Payouts already added to the coins, newest last. The server sends each one many times. */
   claimedPayouts: string[];
+  /** Toward the rewards. */
+  feats: Feats;
 }
 
 const KEY = "hangout-trivia:profile";
@@ -85,6 +89,7 @@ function freshProfile(playerId: string, nickname: string): GuestProfile {
     unlockedCosmetics: [...FREE_ITEM_IDS],
     equippedCosmetics: { ...DEFAULT_EQUIPPED },
     claimedPayouts: [],
+    feats: { wins: 0, mvps: 0 },
   };
 }
 
@@ -104,6 +109,7 @@ function readOrCreateProfile(): GuestProfile {
             new Set([...FREE_ITEM_IDS, ...(parsed.unlockedCosmetics ?? [])]),
           );
           base.claimedPayouts = parsed.claimedPayouts ?? [];
+          base.feats = { ...base.feats, ...parsed.feats };
           // Slots added since the profile was saved get their default.
           const worn: unknown = { ...DEFAULT_EQUIPPED, ...parsed.equippedCosmetics };
           if (isValidEquipped(worn)) base.equippedCosmetics = worn;
@@ -134,23 +140,29 @@ function persist(profile: GuestProfile): void {
   }
 }
 
-/** Adds the coins of payouts that were not collected yet. Safe to call with the same ones again. */
+/** Adds the coins and wins, and hands over rewards, of payouts that were not collected yet. Safe to call with the same ones again. */
 export function claimPayouts(payouts: readonly Payout[]): void {
   const profile = loadProfile();
   const fresh = payouts.filter((p) => p.coins[profile.playerId] !== undefined && !profile.claimedPayouts.includes(p.id));
   if (fresh.length === 0) return;
+  const feats: Feats = {
+    wins: profile.feats.wins + fresh.filter((p) => p.winners?.includes(profile.playerId)).length,
+    mvps: profile.feats.mvps + fresh.filter((p) => p.mvp === profile.playerId).length,
+  };
   saveProfile({
     ...profile,
+    feats,
+    unlockedCosmetics: Array.from(new Set([...profile.unlockedCosmetics, ...earnedBy(feats)])),
     coins: profile.coins + fresh.reduce((sum, p) => sum + p.coins[profile.playerId], 0),
     claimedPayouts: [...profile.claimedPayouts, ...fresh.map((p) => p.id)].slice(-MAX_CLAIMED),
   });
 }
 
-/** Buys an item with coins. Returns false if already owned, unknown, or too expensive. */
+/** Buys an item with coins. Returns false if already owned, unknown, a reward, or too expensive. */
 export function buyCosmetic(kind: CosmeticKind, id: string): boolean {
   const profile = loadProfile();
   const item = findItem(kind, id);
-  if (!item || profile.unlockedCosmetics.includes(id) || profile.coins < item.price) return false;
+  if (!item || item.goal || profile.unlockedCosmetics.includes(id) || profile.coins < item.price) return false;
   saveProfile({
     ...profile,
     coins: profile.coins - item.price,

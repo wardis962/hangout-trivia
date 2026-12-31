@@ -1,6 +1,8 @@
 ﻿# CLAUDE.md
 
 ## Project Overview
+The game is called **Tasheh (طشة)**, a night out with friends. The logo is `src/components/ui/Logo.tsx`: the dots of the ش are three buddies and the ة laughs. The app icon is `src/app/icon.svg` (`favicon.ico` is made from it). Storage keys still say `hangout-trivia` on purpose: renaming them would wipe everyone's coins.
+
 Mobile-first real-time multiplayer hangout trivia web app. Players join rooms as guests on their phones via a 4-letter code, move 3D avatars on a 2.5D orthographic waiting room floor, equip cosmetics bought with earned coins/XP, and play distinct game modes chosen by the room leader/host once the lobby is ready.
 
 ## Tech Stack
@@ -12,7 +14,7 @@ Mobile-first real-time multiplayer hangout trivia web app. Players join rooms as
 ## Commands
 - Install: `npm install`
 - Dev (Client + Socket Server): `npm run dev`
-- Game tests: `npm run smoke:game`, `smoke:potato`, `smoke:run`, `smoke:where`, `smoke:bluff`, `smoke:much`, and `smoke:match` for coins, teams and the podium and `smoke:slap` (each starts its own server)
+- Game tests: `npm run smoke:game`, `smoke:potato`, `smoke:run`, `smoke:where`, `smoke:bluff`, `smoke:much`, `smoke:roof`, `smoke:ball`, `check:rare` for the answer lists, and `smoke:match` for coins, teams and the podium and `smoke:slap`, and `smoke:board` for the one-screen Team Match (each starts its own server)
 - Typecheck: `npm run typecheck`
 - Lint: `npm run lint`
 - Build: `npm run build`
@@ -23,8 +25,10 @@ Mobile-first real-time multiplayer hangout trivia web app. Players join rooms as
    Team Match: `LOBBY` -> `MODE_SELECT` -> `TEAMS` -> (`INTERMISSION` -> `MODE_ACTIVE`, once per game) -> `PODIUM`.
 2. **Lobby (`LOBBY`):**
    - 2.5D orthographic lounge where 3D low-poly avatars move on a 2D `(x, y)` plane via a mobile virtual thumbstick.
-   - Interactive lobby zones: **Wardrobe** (swap colors & equip hats attached to `HeadSocket`) and **Ready Pad**.
+   - The layout is uneven on purpose (the user did not want it mirrored): `FURNITURE` in `src/shared/lobby.ts` holds every solid piece, with `facing` for its direction. Boxes cannot be rotated, so swap the half sizes. Rugs, pictures, glows and clutter in `room/shell.ts` and `Room.tsx` follow their furniture through `spotOf`. Keep the middle front free (games line everyone up there) and tall pieces at the back. The Jordanian pieces are in `room/jordan.ts`, the cat and the fish in `room/pets.tsx`.
+   - Interactive lobby zones: **Wardrobe** (swap colors & equip hats attached to `HeadSocket`) and the **coffee table** (`room/ReadyTray.tsx`): one cup per player, and the dallah fills one each time somebody is ready. The button next to it is `UseButton.tsx`. The user did not like the old red dome and round button.
    - **Slap** (`src/shared/slap.ts`): tap a player next to you to knock them back. The server decides whether it lands and where they end up; the pushed player's own phone does the moving. Lounge only. The user turned down a fart emote.
+   - **Football** (`src/shared/ball.ts`, `components/lobby/Football.tsx`): run into it to kick it. Only kicks are sent; every screen and the server roll it with the same `roll()`. It cannot go where no player can reach it. Just for fun: no goals and no coins.
    - Once players are ready, the **Room Leader / Host** advances to `MODE_SELECT`.
 3. **Leader Mode Selection (`MODE_SELECT`) & Pluggable Mode Engine:**
    - The room leader picks the active **Game Mode** (e.g., *Seen Jeem Category Board*, *Fastest Answer / Quick Draw*, *Correct / Survival*, and future custom modes) plus mode options (Solo vs. Teams, categories).
@@ -34,7 +38,11 @@ Mobile-first real-time multiplayer hangout trivia web app. Players join rooms as
    - `unique` mode normalizes text (lowercase, trim, strip punctuation, Levenshtein `<= 1` for length `>= 5`) and awards `0` points to duplicate answers across players.
 5. **Progression (`PODIUM`):**
    - Coins (`src/server/payout.ts`): 5 for finishing, up to 20 for performance, 10 for winning a game (alone there is nobody to beat). Winning a Team Match is 20 more for each teammate and 5 for the MVP. New players start with 100. The user wants items to be hard to get, so do not raise these. Ending a game early pays nothing.
-   - Nashmi (`characters/Nashmi.tsx`, 700 coins, rarity `jordan`) is the Jordan special and the most expensive item on purpose. The chosen color paints his shoes, prayer beads and floor glow; the dishdasha stays white and the shemagh red and white. His check pattern is generated in code (no image files).
+   - Nashmi (`characters/Nashmi.tsx`, 700 coins) is the Jordan special and the most expensive item on purpose. The chosen color paints his shoes, prayer beads and floor glow; the dishdasha stays white and the shemagh red and white. His check pattern is generated in code (no image files).
+   - His shemagh and the skirt of his dishdasha are real cloth (`characters/cloth.tsx`): rows of springs that follow how the model moves in the world. Push it with a `flick`; do not rotate it by hand.
+   - Buddies are things from a Jordanian home. Their ids are older than the models and stay, because players own them by id: `ember` is Falafel, `mugsy` Finjan (coffee cup), `puff` Majlis (cushion), `sprout` Zaytouna (olive tree), `glim` Fanous (lantern), `rollo` Zahar (die).
+   - Every item has a level from 1 (Basic) to 5 (Legend), worked out by `levelOf` from its price or reward. Free ones must stay simple; paid and won ones get more effects with each level. Levels are not upgrades: nothing is leveled up.
+   - Rewards (`goal` in `cosmetics.ts`, models in `RewardItems.tsx`) cannot be bought: Golden Dallah for 10 wins, Jamal the camel for 25, Mansaf Tray for 3 times MVP. Each payout names its `winners` and `mvp`, and the browser counts them in `feats`. A Team Match is one win, not one per game, and a game played alone is none.
    - Petra Crown (500) and Nashama Shades (350) in `JordanItems.tsx` are the most expensive hat and face. Hats and faces get `motion`, so they can react to a win. The flag's star has seven points. The shemagh stays Nashmi's own.
    - Performance is the score divided by the mode's `fullScore`, because raw scores of different games cannot be compared.
    - Payouts have an id and are sent with every room state. The browser adds each id to its coins once (`claimPayouts`), so refreshing never pays twice and a locked phone misses nothing. Do not raise the profile `VERSION` without adding the old one to `KEPT_VERSIONS`: that would wipe everyone's coins.
@@ -42,7 +50,7 @@ Mobile-first real-time multiplayer hangout trivia web app. Players join rooms as
    - XP and levels exist in the profile but are not awarded or shown yet.
 
 ## Game Modes
-**Built (6):** *No Duplicates* (`no-duplicates`), *Hot Potato* (`hot-potato`), *Run For It!* (`run-for-it`), *Where in Jordan?* (`where-in-jordan`), *Bluff* (`bluff`), *How Much?* (`how-much`).
+**Built (7):** *No Duplicates* (`no-duplicates`), *Hot Potato* (`hot-potato`), *Run For It!* (`run-for-it`), *Where in Jordan?* (`where-in-jordan`), *Bluff* (`bluff`), *How Much?* (`how-much`), *Through the Roof!* (`through-the-roof`).
 *Hot Potato* replaced *30 Second Challenge*. The user does not want an Imposter mode.
 
 Reveals are short: about 5 seconds once the answer is out, or less when everyone presses Next (`mode:next`). The user found longer ones boring.
@@ -59,13 +67,33 @@ Every mode with questions uses `currentQuestion` and `freshestFirst` (`src/serve
 *How Much?*: guess the number, the closest one wins.
 - Questions are in `src/server/data/howMuchQuestions.ts`, each with the page that states the number. The user wants accurate prices: only fixed or documented ones, with the year in the question, never a shop price from memory.
 
+*Through the Roof!*: everyone answers the same question, and the rarer the answer, the higher the springy sofa launches you (ceiling, the neighbor's flat, an Amman rooftop, clouds, space). The idea is like the web game Krillion, but names, tiers and art are our own. The user turned down an ocean theme.
+- Lists are in `src/server/data/rare/`, one file per topic. Tiers are set by hand: what would friends in Jordan say first? Popularity numbers from Wikidata were tried and are misleading. Exactly one golden answer per question. Run `npm run check:rare` after every change.
+- Nobody can overrule a rejection, so a list has to be nearly complete. Unknown answers are counted in `.data/missed-answers.json` (words only, no names): look there for what to add.
+- `answerIndex.ts` reads the answers: plurals, spacing, Arabic, sound-alike spellings and typos. When in doubt it asks "did you mean", also for a listed name with extra words ("Burger King Jordan") and for weak sound-alikes. If nobody picks, the most common option counts, but never an ultra or golden one, so a typo never pays extra. It is separate from `answerMatching.ts` on purpose.
+- The best answers nobody gave are never shown or sent, not even at the reveal: the user wants them to stay secret. The fact about the golden answer only comes up when somebody found it.
+- No client learns a tier before the launch, and rejections only go to their owner.
+- The launch is one 3D scene (`src/components/modes/roof/`) with everyone's own character. Its timing is `flightOf` in `src/shared/throughTheRoof.ts`, which the server uses too.
+
 *Where in Jordan?*: guess where a photo was taken on a real street map of Jordan or Amman; closer is more points.
 - Map: MapLibre with OpenFreeMap tiles (free, no key, needs internet). Look and labels are in `src/components/modes/streetStyle.ts`. Never show names of shops, sights, schools or hospitals on it: they give the answers away.
 - One map stays alive for the whole match (`StreetMap.tsx`). Do not give it a key per round.
 - Pins are latitude and longitude. The map can only be moved inside `MAPS[...].limits`, and the server refuses pins outside it.
 - Places live in `src/server/data/places.ts`, photos in `public/places` under random names so links give nothing away. Only use photos with a free license (keep the credit) or the user's own, hide signs that name the city, and check positions on OpenStreetMap: photo GPS is often wrong.
 
-### Team Match
+### Team Match (one screen, `/teams`)
+Seen Jeem style: everybody around one laptop or TV, two teams, no phones and no room. The user wants Team Match to be this. Rules in `src/server/board/` (`game.ts` is pure, `draw.ts` picks questions), types in `src/shared/board.ts`, screens in `src/components/board/`, test `npm run smoke:board` (`BD_SPEED` plays it faster).
+- The board: one column per game, tiles for 200, 400 and 600. Teams take turns picking, and a tile is one round. Short is 3 random games, full is all of them.
+- Only games that work without secret phones: *Run For It!* (wrong answer: the others may steal), *Where in Jordan?*, *How Much?*, *Through the Roof!*, *Hot Potato*. Never *Bluff* or *No Duplicates*.
+- The first team's pin or number never leaves the server before the reveal, and neither do the answer or the fuse. In *Through the Roof!* answers are said openly, and the second team may not repeat the first.
+- A tie is half for each. Helpers, once per team, chosen before the tile: Double (it counts twice for them) and The Pit (win it, and the others lose its value). Scores can go below zero.
+- What makes a 600 hard is in `draw.ts`: everyday corners in *Where in Jordan?* (`places.ts` starts with the sights, keep it that way), numbers in the thousands, short lists and short fuses. *Run For It!* uses facts from 400 up, and less time for 600.
+- Skipping a tile gives nobody points and returns the helper. The last tile can be taken back. A pause hides the question, and a refresh pauses by itself.
+- No coins are paid: there are no players here, only teams.
+- The page sets the size of `html` itself (`motion.ts`), so every rem grows with the screen.
+
+### Team Match on phones (not linked any more)
+The version before, where everyone has a phone. The code is still there, but no button leads to it.
 Two teams, best of 3, a different game every time. Rules in `src/server/teamMatch.ts`, shared types in `src/shared/teamMatch.ts`, screens in `src/components/match/`.
 - The leader makes the teams before the first game (tap to move, or Shuffle), and they stay for the whole match.
 - The server picks every game at random, and never the same one twice in a match. The user dropped the older idea of teams picking modes: no picks, bans, votes or wheel.

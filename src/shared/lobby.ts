@@ -29,34 +29,69 @@ export type FurnitureKind =
   | "lamp"
   | "table"
   | "sofa"
-  | "plant";
+  | "plant"
+  | "bench"
+  | "aquarium"
+  | "sidetable"
+  | "majlis"
+  | "coffee"
+  | "brazier"
+  | "lantern"
+  | "chess"
+  | "stool"
+  | "beanbag";
+
+/** Where the front of a seat points: up is away from the viewer. */
+export type Facing = "up" | "down" | "left" | "right";
 
 export interface Furniture extends Rect {
   kind: FurnitureKind;
+  facing?: Facing;
+  /** Which plant it is. */
+  plant?: "monstera" | "snake" | "tree" | "olive";
 }
 
-/** Solid furniture: avatars cannot walk through these. */
+/**
+ * Solid furniture: avatars cannot walk through these. The corners are different on purpose: wardrobe and
+ * fireplace, a reading spot, the TV, a Jordanian majlis and a chess table. Boxes cannot be rotated, so a
+ * sofa that faces another way needs its half sizes swapped. Gaps people should fit through are wider than 1.
+ */
 export const FURNITURE: readonly Furniture[] = [
-  { kind: "wardrobe", x: -7, y: -6.3, halfW: 1.3, halfH: 0.55 },
-  { kind: "tv", x: 7, y: -6.3, halfW: 1.5, halfH: 0.55 },
-  { kind: "fireplace", x: 0, y: -6.45, halfW: 1.5, halfH: 0.55 },
-  { kind: "bookshelf", x: -3.6, y: -6.6, halfW: 1.1, halfH: 0.4 },
-  { kind: "bookshelf", x: 3.6, y: -6.6, halfW: 1.1, halfH: 0.4 },
-  { kind: "armchair", x: -2.8, y: -4, halfW: 0.6, halfH: 0.6 },
-  { kind: "armchair", x: 2.8, y: -4, halfW: 0.6, halfH: 0.6 },
-  { kind: "lamp", x: -6, y: -1.3, halfW: 0.25, halfH: 0.25 },
-  { kind: "lamp", x: 6, y: -1.3, halfW: 0.25, halfH: 0.25 },
+  // Back wall, left to right.
+  { kind: "plant", plant: "olive", x: -9.35, y: -6.2, halfW: 0.45, halfH: 0.45 },
+  { kind: "wardrobe", x: -7.4, y: -6.3, halfW: 1.3, halfH: 0.55 },
+  { kind: "fireplace", x: -3.1, y: -6.45, halfW: 1.5, halfH: 0.55 },
+  { kind: "bench", x: 0.1, y: -6.55, halfW: 1.15, halfH: 0.4 },
+  { kind: "bookshelf", x: 2.95, y: -6.6, halfW: 1.1, halfH: 0.4 },
+  { kind: "aquarium", x: 5.2, y: -6.5, halfW: 0.95, halfH: 0.45 },
+  { kind: "tv", x: 7.85, y: -6.3, halfW: 1.5, halfH: 0.55 },
+  // Reading spot.
+  { kind: "armchair", facing: "left", x: 3.05, y: -4.3, halfW: 0.6, halfH: 0.6 },
+  { kind: "lamp", x: 4, y: -4.75, halfW: 0.25, halfH: 0.25 },
+  { kind: "sidetable", x: 4, y: -4.05, halfW: 0.28, halfH: 0.28 },
+  // TV corner.
+  { kind: "sofa", facing: "up", x: 7.5, y: -2.75, halfW: 1.8, halfH: 0.7 },
+  { kind: "plant", plant: "snake", x: 9.4, y: -0.6, halfW: 0.42, halfH: 0.42 },
+  // Middle.
   { kind: "table", x: 0, y: 0, halfW: 1.6, halfH: 1 },
-  { kind: "sofa", x: -6, y: 1.5, halfW: 0.7, halfH: 1.8 },
-  { kind: "sofa", x: 6, y: 1.5, halfW: 0.7, halfH: 1.8 },
-  { kind: "plant", x: -9.2, y: -6.2, halfW: 0.45, halfH: 0.45 },
-  { kind: "plant", x: 9.2, y: -6.2, halfW: 0.45, halfH: 0.45 },
-  { kind: "plant", x: -9.2, y: 6.2, halfW: 0.45, halfH: 0.45 },
-  { kind: "plant", x: 9.2, y: 6.2, halfW: 0.45, halfH: 0.45 },
+  // Majlis.
+  { kind: "lantern", x: -9.4, y: -0.1, halfW: 0.35, halfH: 0.35 },
+  { kind: "majlis", facing: "down", x: -7.35, y: 0.1, halfW: 1.55, halfH: 0.5 },
+  { kind: "majlis", facing: "right", x: -9.4, y: 2.45, halfW: 0.5, halfH: 1.95 },
+  { kind: "coffee", x: -7.05, y: 2.45, halfW: 0.62, halfH: 0.62 },
+  { kind: "brazier", x: -9.4, y: 4.95, halfW: 0.38, halfH: 0.38 },
+  // Chess.
+  { kind: "chess", x: 7.1, y: 2.3, halfW: 0.72, halfH: 0.55 },
+  { kind: "stool", x: 5.85, y: 2.5, halfW: 0.34, halfH: 0.34 },
+  { kind: "stool", x: 8.35, y: 2.05, halfW: 0.34, halfH: 0.34 },
+  // Front corners.
+  { kind: "plant", plant: "monstera", x: -9.4, y: 6.3, halfW: 0.45, halfH: 0.45 },
+  { kind: "beanbag", x: 7.7, y: 5.6, halfW: 0.6, halfH: 0.55 },
+  { kind: "plant", plant: "tree", x: 9.4, y: 6.3, halfW: 0.45, halfH: 0.45 },
 ];
 
 /** Stations: stand on one to get the "Use" button. */
-export const WARDROBE_ZONE: Rect = { x: -7, y: -4.6, halfW: 1.3, halfH: 0.9 };
+export const WARDROBE_ZONE: Rect = { x: -7.4, y: -4.6, halfW: 1.3, halfH: 0.9 };
 /** A ring around the center table, where the big ready button sits. */
 export const READY_ZONE: Rect = { x: 0, y: 0, halfW: 2.7, halfH: 2.1 };
 export const SPAWN_POINT = { x: 0, y: 3.5 };

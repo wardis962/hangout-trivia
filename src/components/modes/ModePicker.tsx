@@ -1,6 +1,7 @@
 "use client";
 
 import { RUN_FOR_IT } from "@/shared/arena";
+import { THROUGH_THE_ROOF } from "@/shared/throughTheRoof";
 import type { GameModeInfo } from "@/shared/types";
 import { WHERE_IN_JORDAN } from "@/shared/whereInJordan";
 import { play } from "@/lib/sound";
@@ -15,6 +16,7 @@ const DETAILS: Record<string, { facts: string[]; button: string; ring: string }>
   [WHERE_IN_JORDAN]: { facts: ["Free for all", "8 photos", "Map"], button: "btn-rug", ring: "border-rug" },
   bluff: { facts: ["Free for all", "6 rounds", "Lying"], button: "btn-lilac", ring: "border-lilac" },
   "how-much": { facts: ["Free for all", "8 rounds", "Numbers"], button: "", ring: "border-ember" },
+  [THROUGH_THE_ROOF]: { facts: ["Free for all", "7 rounds", "Rare answers"], button: "btn-lilac", ring: "border-lilac" },
 };
 
 export default function ModePicker({
@@ -33,7 +35,7 @@ export default function ModePicker({
   /** Shows a game to everyone in the room. */
   onSelect: (modeId: string) => void;
   onStart: (modeId: string) => void;
-  /** Two teams, best of 3, a random game each time. */
+  /** Two teams around one screen. It has its own page. */
   onTeamMatch: () => void;
 }) {
   const mode = modes.find((m) => m.id === selectedId) ?? modes[0];
@@ -59,7 +61,7 @@ export default function ModePicker({
         <TeamMatchArt className="absolute inset-0 h-full w-full transition-transform duration-200 group-enabled:group-hover:scale-105" />
         <span className="relative flex h-full w-[60%] flex-col justify-center pl-3">
           <strong className="text-2xl leading-none font-extrabold [@media(max-height:700px)]:text-xl [@media(max-height:700px)]:leading-none">Team Match</strong>
-          <span className="mt-1 text-xs leading-tight font-bold sm:text-sm [@media(max-height:700px)]:mt-0.5 [@media(max-height:700px)]:text-[0.7rem] [@media(max-height:700px)]:leading-tight">2 teams, best of 3, surprise games</span>
+          <span className="mt-1 text-xs leading-tight font-bold sm:text-sm [@media(max-height:700px)]:mt-0.5 [@media(max-height:700px)]:text-[0.7rem] [@media(max-height:700px)]:leading-tight">One screen, two teams, pick a tile</span>
         </span>
       </button>
 
@@ -83,7 +85,7 @@ export default function ModePicker({
         </article>
       </div>
 
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 [@media(max-height:480px)]:col-span-2">
+      <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7 sm:gap-2 [@media(max-height:480px)]:col-span-2">
         {modes.map((m) => {
           const on = m.id === mode.id;
           return (
@@ -97,7 +99,7 @@ export default function ModePicker({
                 play("tap");
                 onSelect(m.id);
               }}
-              className={`flex flex-col items-center justify-start gap-1 rounded-2xl border-[3px] px-1 pt-2 pb-1.5 text-center text-sm leading-tight font-extrabold transition-[opacity,background-color] outline-none focus-visible:ring-4 focus-visible:ring-cream/60 ${
+              className={`flex flex-col items-center justify-start gap-1 rounded-2xl border-[3px] px-1 pt-2 pb-1.5 text-center text-xs leading-tight font-extrabold sm:text-sm transition-[opacity,background-color] outline-none focus-visible:ring-4 focus-visible:ring-cream/60 ${
                 on ? `${DETAILS[m.id]?.ring ?? "border-ember"} bg-plum` : "border-transparent bg-night-2/90 text-muted enabled:hover:bg-plum"
               }`}
             >

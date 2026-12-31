@@ -1,4 +1,4 @@
-# Hangout Trivia
+# Tasheh (طشة)
 
 Mobile-first, real-time multiplayer hangout trivia. Join a room with a 4-letter code, wander a 2.5D lounge with a 3D avatar, and play trivia modes picked by the room leader.
 

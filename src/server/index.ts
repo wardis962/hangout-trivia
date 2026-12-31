@@ -6,6 +6,8 @@ import type {
   ServerToClientEvents,
   SocketData,
 } from "../shared/types";
+import { keepMissed } from "./missedAnswers";
+import { registerBoardHandlers } from "./board/handlers";
 import { loadHistory } from "./questionHistory";
 import { registerSocketHandlers } from "./socketHandlers";
 
@@ -31,7 +33,9 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents, InterServerEve
 );
 
 loadHistory(process.env.HISTORY_FILE ?? ".data/question-history.json");
+if (process.env.HISTORY_FILE !== "") keepMissed(".data/missed-answers.json");
 registerSocketHandlers(io);
+registerBoardHandlers(io);
 
 httpServer.listen(PORT, () => {
   console.log(`[server] socket.io listening on :${PORT}`);

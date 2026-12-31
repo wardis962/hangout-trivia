@@ -1,14 +1,14 @@
 import { ExtrudeGeometry, SphereGeometry, type BufferGeometry } from "three";
-import type { Furniture } from "@/shared/lobby";
+import type { Facing, Furniture } from "@/shared/lobby";
+import { brazier, chess, coffeeTray, lantern, majlis, stool } from "./jordan";
 import { roundedRect, seeded, type Kit, type Vec3 } from "./kit";
+import { BRASS, CREAM, DARK_OAK, FEET, HONEY, OAK, SADU } from "./palette";
 
-const OAK = "#8f5c36";
-const DARK_OAK = "#6b4226";
-const HONEY = "#b98252";
-const BRASS = "#d9a441";
-const CREAM = "#f3e3c6";
 const BOOKS = ["#c4545a", "#3d7f8c", "#5b9a68", "#e0a83a", "#7a5aa8", "#e8dcc0", "#d9774a", "#34506e"];
-const FEET: [number, number][] = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+
+/** For pieces drawn facing +x, and for those drawn facing the viewer. */
+const FROM_SIDE: Record<Facing, number> = { right: 0, up: Math.PI / 2, left: Math.PI, down: -Math.PI / 2 };
+const FROM_FRONT: Record<Facing, number> = { down: 0, right: Math.PI / 2, up: Math.PI, left: -Math.PI / 2 };
 
 /** Rounded tabletop lying flat, its top at y = 0. */
 function slab(w: number, d: number, h: number, r: number): BufferGeometry {
@@ -25,8 +25,8 @@ function slab(w: number, d: number, h: number, r: number): BufferGeometry {
 }
 
 /** Grows along +y from its base and curls toward +z. */
-const LEAF = (() => {
-  const geo = new SphereGeometry(1, 8, 7);
+function leaf(sides: number, rings: number): BufferGeometry {
+  const geo = new SphereGeometry(1, sides, rings);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const up = (pos.getY(i) + 1) / 2;
@@ -34,7 +34,10 @@ const LEAF = (() => {
   }
   geo.computeVertexNormals();
   return geo;
-})();
+}
+const LEAF = leaf(8, 7);
+/** For trees that need a hundred of them. */
+const SMALL_LEAF = leaf(5, 3);
 
 function mug(k: Kit, at: Vec3, color: string, turn: number): void {
   k.within({ at, turn: [0, turn, 0] }, () => {
@@ -72,7 +75,7 @@ function bookStack(k: Kit, random: () => number, at: Vec3, count: number): void 
 }
 
 function bookshelf(k: Kit, item: Furniture): void {
-  const random = seeded(Math.round(item.x * 10) + 100);
+  const random = seeded(136);
   const w = item.halfW * 2;
   const front = item.halfH;
   const H = 1.95;
@@ -83,20 +86,17 @@ function bookshelf(k: Kit, item: Furniture): void {
   const left = -item.halfW + 0.12;
   const right = item.halfW - 0.12;
   const z = front - 0.19;
-  const flip = item.x > 0;
-  bookRow(k, random, left, flip ? right - 0.55 : right, 0.135, z, 0.46);
-  if (flip) bookStack(k, random, [right - 0.28, 0.135, z], 4);
-  bookRow(k, random, flip ? left : left + 0.55, right, 0.735, z, 0.46);
-  if (!flip) {
-    k.ball(0.17, { at: [left + 0.26, 0.98, z], color: "#3d8fa8" }, 14);
-    k.ring(0.2, 0.014, { at: [left + 0.26, 0.98, z], turn: [0, 0.4, 0.3], color: BRASS }, 18);
-    k.tube(0.03, 0.12, 0.08, { at: [left + 0.26, 0.775, z], color: BRASS }, 12);
-  }
+  bookRow(k, random, left, right - 0.55, 0.135, z, 0.46);
+  bookStack(k, random, [right - 0.28, 0.135, z], 4);
+  bookRow(k, random, left + 0.55, right, 0.735, z, 0.46);
+  k.ball(0.17, { at: [left + 0.26, 0.98, z], color: "#3d8fa8" }, 14);
+  k.ring(0.2, 0.014, { at: [left + 0.26, 0.98, z], turn: [0, 0.4, 0.3], color: BRASS }, 18);
+  k.tube(0.03, 0.12, 0.08, { at: [left + 0.26, 0.775, z], color: BRASS }, 12);
   bookRow(k, random, left, right, 1.335, z, 0.46);
   // On top, where the camera looks straight at it.
-  bookStack(k, random, [flip ? -0.65 : 0.65, H + 0.05, 0.05], 3);
-  k.within({ at: [flip ? 0.55 : -0.55, H + 0.05, 0.02] }, () => {
-    k.spin([[0, 0], [0.13, 0], [0.18, 0.12], [0.15, 0.24], [0.17, 0.27]], { color: flip ? "#e0a83a" : "#c4545a" });
+  bookStack(k, random, [-0.65, H + 0.05, 0.05], 3);
+  k.within({ at: [0.55, H + 0.05, 0.02] }, () => {
+    k.spin([[0, 0], [0.13, 0], [0.18, 0.12], [0.15, 0.24], [0.17, 0.27]], { color: "#e0a83a" });
     for (let i = 0; i < 8; i++) {
       k.add(LEAF, { at: [0, 0.22, 0], turn: [0.7 + (i % 3) * 0.25, (i / 8) * Math.PI * 2, 0], scale: [0.45, 0.42, 0.5], color: "#357a4c", top: "#7cc47a" });
     }
@@ -166,18 +166,18 @@ function seatFeet(k: Kit, x: number, z: number): void {
   for (const [sx, sz] of FEET) k.tube(0.06, 0.04, 0.16, { at: [sx * x, 0.08, sz * z], color: DARK_OAK }, 8);
 }
 
-/** Drawn facing +x, with its back to the wall. */
+/** Drawn facing +x. */
 function sofa(k: Kit, item: Furniture): void {
-  const side = Math.sign(item.x);
+  const half = Math.max(item.halfW, item.halfH);
   const BODY = "#c2524e";
   const SEAT = "#dc6e62";
-  k.within({ turn: [0, side > 0 ? Math.PI : 0, 0] }, () => {
-    const long = item.halfH * 2;
-    seatFeet(k, 0.52, item.halfH - 0.25);
+  k.within({ turn: [0, FROM_SIDE[item.facing ?? "right"], 0] }, () => {
+    const long = half * 2;
+    seatFeet(k, 0.52, half - 0.25);
     k.soft([1.3, 0.34, long - 0.1], { at: [0, 0.32, 0], color: BODY }, 0.1);
     k.soft([0.4, 0.98, long - 0.06], { at: [-0.47, 0.64, 0], color: BODY }, 0.18, 2);
     for (const s of [-1, 1]) {
-      const z = s * (item.halfH - 0.22);
+      const z = s * (half - 0.22);
       k.soft([1.24, 0.5, 0.36], { at: [0.03, 0.45, z], color: BODY }, 0.12);
       k.tube(0.2, 0.2, 1.24, { at: [0.03, 0.72, z], turn: [0, 0, Math.PI / 2], color: "#cc5b55" }, 16);
       k.disc(0.12, { at: [0.655, 0.72, z], turn: [0, Math.PI / 2, 0], color: SEAT }, 14);
@@ -186,20 +186,27 @@ function sofa(k: Kit, item: Furniture): void {
     }
     k.soft([0.2, 0.5, 0.5], { at: [0.02, 0.93, -1.08], turn: [0.2, 0.3, 0.35], color: "#f2b84b" }, 0.1, 2);
     k.soft([0.2, 0.46, 0.46], { at: [0.06, 0.91, 1.12], turn: [-0.25, -0.3, 0.35], color: "#3d8480" }, 0.1, 2);
-    // Knitted blanket over the near arm.
-    const z = side > 0 ? -(item.halfH - 0.22) : item.halfH - 0.22;
-    for (let i = 0; i < 5; i++) {
-      k.soft([0.11, 0.42, 0.47], { at: [-0.08 + i * 0.1, 0.74, z], color: i % 2 ? "#8fb8b0" : CREAM }, 0.05);
+    // Buttons and piping on the back, which is what you see when it faces the TV.
+    for (const s of [-1, 1]) {
+      k.soft([0.05, 0.5, long / 2 - 0.34], { at: [-0.665, 0.62, s * (long / 4 - 0.02)], color: "#cc5b55" }, 0.02);
+      for (const dz of [-0.36, 0.36]) k.ball(0.035, { at: [-0.695, 0.68, s * (long / 4 - 0.02) + dz], color: "#8f3338" }, 8);
+    }
+    // Knitted blanket thrown over the back.
+    for (let i = 0; i < 6; i++) {
+      const z = 0.5 + i * 0.12;
+      const color = i % 2 ? "#8fb8b0" : CREAM;
+      k.soft([0.5, 0.06, 0.13], { at: [-0.46, 1.14, z], color }, 0.025);
+      k.soft([0.06, 0.62 - (i % 3) * 0.03, 0.13], { at: [-0.7, 0.85, z], turn: [0, 0, 0.03], color }, 0.025);
+      k.soft([0.05, 0.4, 0.13], { at: [-0.21, 1.0, z], turn: [0, 0, 0.2], color }, 0.02);
     }
   });
 }
 
 function armchair(k: Kit, item: Furniture): void {
-  const side = Math.sign(item.x);
   const BODY = "#37766e";
   const SEAT = "#4f968b";
-  // Turned in toward the fire, so you see the seat and not the back.
-  k.within({ turn: [0, -side * 1.15, 0] }, () => {
+  // Not quite square to the room, so you see the seat and not only the side.
+  k.within({ turn: [0, FROM_FRONT[item.facing ?? "down"] * 0.73, 0] }, () => {
     seatFeet(k, 0.42, 0.4);
     k.soft([1.06, 0.32, 1.0], { at: [0, 0.32, 0], color: BODY }, 0.1);
     k.soft([1.04, 1.02, 0.34], { at: [0, 0.72, -0.4], turn: [-0.08, 0, 0], color: BODY }, 0.16, 2);
@@ -210,7 +217,7 @@ function armchair(k: Kit, item: Furniture): void {
       for (const y of [0.85, 1.05]) k.ball(0.03, { at: [s * 0.17, y, -0.225 - (y - 0.7) * 0.08], color: BRASS }, 8);
     }
     k.soft([0.64, 0.24, 0.82], { at: [0, 0.56, 0.09], color: SEAT }, 0.1, 2);
-    k.soft([0.44, 0.42, 0.17], { at: [side * 0.08, 0.86, -0.1], turn: [-0.3, 0, 0.12 * side], color: "#f2b84b" }, 0.08, 2);
+    k.soft([0.44, 0.42, 0.17], { at: [0.08, 0.86, -0.1], turn: [-0.3, 0, 0.12], color: "#f2b84b" }, 0.08, 2);
   });
 }
 
@@ -251,10 +258,16 @@ function table(k: Kit): void {
   }
 }
 
-/** The part of the ready button that never moves. */
-function buttonBase(k: Kit): void {
-  k.spin([[0, 0], [0.74, 0], [0.76, 0.05], [0.68, 0.13], [0.6, 0.15], [0.5, 0.12]], { at: [0, 0.83, 0], color: CREAM }, 32);
-  k.ring(0.52, 0.045, { at: [0, 0.97, 0], turn: [Math.PI / 2, 0, 0], color: BRASS }, 32);
+/** The brass tray the coffee stands on. */
+function trayBase(k: Kit): void {
+  const brass = { color: "#a86f1d", top: "#f0c25a" };
+  k.spin([[0, 0], [0.66, 0], [0.74, 0.03], [0.79, 0.085], [0.77, 0.085], [0.72, 0.045], [0, 0.04]], { at: [0, 0.835, 0], ...brass }, 40);
+  k.ring(0.78, 0.018, { at: [0, 0.92, 0], turn: [Math.PI / 2, 0, 0], color: "#ffd873" }, 40);
+  for (const r of [0.36, 0.44]) k.ring(r, 0.008, { at: [0, 0.877, 0], turn: [Math.PI / 2, 0, 0], color: "#8a5a17" }, 36);
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    k.box([0.045, 0.008, 0.045], { at: [Math.sin(a) * 0.4, 0.878, Math.cos(a) * 0.4], turn: [0, a + Math.PI / 4, 0], color: "#8a5a17" });
+  }
 }
 
 function wardrobe(k: Kit, item: Furniture): void {
@@ -307,9 +320,8 @@ function tv(k: Kit, lit: Kit, item: Furniture): void {
 }
 
 function plant(k: Kit, item: Furniture): void {
-  const kind = (item.x < 0 ? 0 : 1) + (item.y < 0 ? 0 : 2);
-  const random = seeded(kind + 40);
-  if (kind === 0 || kind === 3) {
+  const random = seeded(40);
+  if (item.plant === "monstera") {
     // Big floppy leaves in a woven basket.
     for (let i = 0; i < 6; i++) {
       k.ring(0.29 + Math.sin((i / 5) * Math.PI) * 0.06, 0.05, { at: [0, 0.06 + i * 0.085, 0], turn: [Math.PI / 2, 0, 0], color: i % 2 ? "#c99a5e" : "#b5854b" }, 18);
@@ -326,7 +338,7 @@ function plant(k: Kit, item: Furniture): void {
         top: low ? "#4fa565" : "#8fd08a",
       });
     }
-  } else if (kind === 1) {
+  } else if (item.plant === "snake") {
     // Snake plant: tall striped blades.
     k.tube(0.36, 0.27, 0.5, { at: [0, 0.25, 0], color: "#ecd2a0" }, 20);
     k.tube(0.38, 0.38, 0.09, { at: [0, 0.5, 0], color: "#3d8480" }, 20);
@@ -361,6 +373,99 @@ function plant(k: Kit, item: Furniture): void {
   }
 }
 
+/** Under the window: a place to sit and look at Amman. */
+function bench(k: Kit, item: Furniture): void {
+  const w = item.halfW * 2;
+  const d = item.halfH * 2;
+  k.soft([w, 0.36, d - 0.06], { at: [0, 0.2, 0], color: OAK }, 0.04);
+  for (const x of [-0.72, 0, 0.72]) {
+    k.soft([0.64, 0.24, 0.03], { at: [x, 0.2, d / 2 - 0.02], color: HONEY }, 0.015);
+    k.ball(0.025, { at: [x, 0.27, d / 2 + 0.01], color: BRASS }, 8);
+  }
+  k.soft([w - 0.06, 0.16, d - 0.1], { at: [0, 0.45, 0], color: "#4f968b" }, 0.07, 2);
+  k.soft([0.44, 0.42, 0.18], { at: [-0.82, 0.7, -0.16], turn: [-0.25, 0.12, 0.08], color: "#f2b84b" }, 0.08, 2);
+  k.soft([0.36, 0.34, 0.16], { at: [-0.5, 0.66, -0.02], turn: [-0.4, -0.2, -0.15], color: SADU.red }, 0.07, 2);
+  bookStack(k, seeded(14), [0.78, 0.53, 0.05], 2);
+}
+
+const FRUIT = ["#e2574c", "#f2a93b"];
+
+/** Round table with a reading glass of tea. */
+function sideTable(k: Kit, item: Furniture): void {
+  k.spin([[0, 0], [0.18, 0], [0.16, 0.04], [0.04, 0.08], [0.035, 0.52]], { color: DARK_OAK }, 14);
+  k.tube(item.halfW, item.halfW, 0.05, { at: [0, 0.54, 0], color: OAK, top: HONEY }, 22);
+  mug(k, [-0.08, 0.565, 0.06], "#c4545a", 2.4);
+  FRUIT.forEach((color, i) => k.ball(0.06, { at: [0.1 + i * 0.02, 0.62, -0.08 + i * 0.12], color }, 9));
+}
+
+function beanbag(k: Kit): void {
+  const DEEP = "#6a47b5";
+  const SOFT = "#a98be6";
+  k.ball(0.6, { at: [0, 0.2, 0.04], scale: [1.02, 0.42, 0.92], color: DEEP, top: SOFT }, 22);
+  // Slumped back, dented where somebody sat.
+  k.within({ at: [0, 0.42, -0.2], turn: [-0.3, 0, 0] }, () => k.ball(0.46, { scale: [1.12, 0.86, 0.62], color: DEEP, top: "#b99bf0" }, 20));
+  for (const s of [-1, 0, 1]) k.within({ at: [0, 0.42, -0.2], turn: [-0.3, s * 0.62, 0] }, () => k.ring(0.4, 0.012, { turn: [0, Math.PI / 2, 0], scale: [0.72, 1, 1], color: "#5b3b9e" }, 26));
+}
+
+/** Cabinet, frame and what grows on the sand. The fish swim in moving.tsx. */
+function aquarium(k: Kit, lit: Kit, item: Furniture): void {
+  const w = item.halfW * 2;
+  const d = item.halfH * 2;
+  k.soft([w, 0.55, d], { at: [0, 0.29, 0], color: "#34506e", top: "#4a6c8f" }, 0.04);
+  for (const s of [-1, 1]) {
+    k.soft([w / 2 - 0.1, 0.4, 0.03], { at: [(s * w) / 4, 0.29, d / 2], color: "#5b7fa4" }, 0.015);
+    k.ball(0.03, { at: [s * 0.09, 0.33, d / 2 + 0.03], color: BRASS }, 8);
+  }
+  const low = AQUARIUM.floor;
+  const high = low + AQUARIUM.height;
+  const back = AQUARIUM.back;
+  k.soft([w + 0.04, 0.07, d + 0.02], { at: [0, low - 0.03, 0], color: "#22303f" }, 0.02);
+  // The lid only covers the back half, so the camera above can look in.
+  k.soft([w + 0.04, 0.09, 0.44], { at: [0, high + 0.04, back - 0.16], color: "#22303f", top: "#3d556e" }, 0.03);
+  for (const s of [-1, 1]) {
+    k.box([0.035, AQUARIUM.height, 0.035], { at: [s * (w / 2 - 0.02), low + AQUARIUM.height / 2, d / 2 - 0.02], color: "#22303f" });
+    lit.poly([[-0.24, 0], [0.24, 0], [0.24, AQUARIUM.height], [-0.24, AQUARIUM.height]], { at: [s * (w / 2 - 0.03), low, 0.18], turn: [0, (-s * Math.PI) / 2, 0], color: "#1d6fa0", top: "#58c8dc" });
+  }
+  k.box([w, 0.03, 0.03], { at: [0, high, d / 2 - 0.02], color: "#22303f" });
+  lit.poly([[-w / 2 + 0.03, 0], [w / 2 - 0.03, 0], [w / 2 - 0.03, AQUARIUM.height], [-w / 2 + 0.03, AQUARIUM.height]], { at: [0, low, back], color: "#1a5f94", top: "#6fdcea" });
+  // Red Sea reef: sand, corals, a rock with a hole, weed.
+  k.box([w - 0.02, AQUARIUM.height, 0.36], { at: [0, low + AQUARIUM.height / 2, back - 0.19], color: "#22303f" });
+  lit.box([w - 0.06, 0.05, 0.46], { at: [0, low + 0.025, 0.18], color: "#8f7440", top: "#c79f5c" });
+  const branch = (x: number, z: number, color: string, top: string, size: number): void => {
+    for (let i = 0; i < 6; i++) {
+      const a = (i - 2.5) * 0.36;
+      lit.tube(0.016 * size, 0.03 * size, 0.3 * size, { at: [x + Math.sin(a) * 0.13 * size, low + 0.06 + Math.cos(a) * 0.15 * size, z + (i % 2) * 0.03], turn: [0, 0, -a], color, top }, 6);
+    }
+  };
+  branch(-0.62, 0.06, "#e0466a", "#ff9ab0", 1.1);
+  branch(0.3, 0.2, "#ff8a3c", "#ffd08a", 0.7);
+  for (const [x, z, r, color] of [[0.64, 0.12, 0.17, "#8d69d8"], [0.44, 0.04, 0.12, "#a98be6"], [-0.3, 0.26, 0.07, "#ffd166"]] as const) {
+    lit.ball(r, { at: [x, low + 0.05, z], scale: [1.1, 0.85, 1], color, top: "#e6d6ff" }, 10);
+  }
+  for (let i = 0; i < 5; i++) lit.add(LEAF, { at: [-0.12 + i * 0.05, low + 0.05, 0.0 + (i % 2) * 0.05], turn: [0, i, (i - 2) * 0.1], scale: [0.16, 0.34 + (i % 3) * 0.09, 0.3], color: "#1f7a4d", top: "#8fe08a" });
+}
+/** Inside of the tank, for the fish. */
+export const AQUARIUM = { floor: 0.63, height: 0.8, back: -0.06 };
+
+/** Old and twisted, with silvery leaves and olives. */
+function olive(k: Kit): void {
+  k.spin([[0, 0], [0.28, 0], [0.36, 0.2], [0.33, 0.42], [0.26, 0.5], [0.3, 0.54], [0.24, 0.5]], { color: "#b9704a", top: "#d99a6c" }, 18);
+  for (const [x, y, a, l, r] of [[0, 0.68, 0.12, 0.42, 0.07], [-0.08, 0.98, 0.45, 0.36, 0.045], [0.08, 0.98, -0.5, 0.36, 0.04]]) {
+    k.tube(r * 0.75, r, l, { at: [x, y, 0], turn: [0, 0, a], color: "#6e5a48" }, 7);
+  }
+  const random = seeded(61);
+  for (const [cx, cy, cz, r] of [[-0.18, 1.22, 0, 0.34], [0.22, 1.26, 0.03, 0.32], [0.02, 1.45, -0.05, 0.3]]) {
+    k.ball(r * 0.72, { at: [cx, cy, cz], color: "#4f6b4a" }, 8);
+    for (let i = 0; i < 34; i++) {
+      const y = 1 - (i / 33) * 1.8;
+      const ring = Math.sqrt(Math.max(0, 1 - y * y));
+      const a = i * 2.4;
+      k.add(SMALL_LEAF, { at: [cx + Math.cos(a) * ring * r * 0.7, cy + y * r * 0.7, cz + Math.sin(a) * ring * r * 0.7], turn: [Math.acos(Math.max(-1, y)) * 0.9, Math.PI / 2 - a, random() - 0.5], scale: [0.3, 0.24, 0.3], color: "#5d7d55", top: i % 3 ? "#a3b98a" : "#c9d6b4" });
+      if (i % 6 === 1) k.ball(0.032, { at: [cx + Math.cos(a) * ring * r, cy + y * r * 0.9, cz + Math.sin(a) * ring * r], color: "#3c3a2a" }, 6);
+    }
+  }
+}
+
 /** Adds one piece inside its collision rectangle. `lit` takes the parts that shine on their own. */
 export function addFurniture(k: Kit, lit: Kit, item: Furniture): void {
   k.within({ at: [item.x, 0, item.y] }, () =>
@@ -378,13 +483,33 @@ export function addFurniture(k: Kit, lit: Kit, item: Furniture): void {
           return lamp(k, lit);
         case "table":
           table(k);
-          return buttonBase(k);
+          return trayBase(k);
         case "wardrobe":
           return wardrobe(k, item);
         case "tv":
           return tv(k, lit, item);
         case "plant":
-          return plant(k, item);
+          return item.plant === "olive" ? olive(k) : plant(k, item);
+        case "bench":
+          return bench(k, item);
+        case "aquarium":
+          return aquarium(k, lit, item);
+        case "sidetable":
+          return sideTable(k, item);
+        case "majlis":
+          return k.within({ turn: [0, FROM_FRONT[item.facing ?? "down"], 0] }, () => majlis(k, item));
+        case "coffee":
+          return coffeeTray(k);
+        case "brazier":
+          return brazier(k, lit);
+        case "lantern":
+          return lantern(k, lit);
+        case "chess":
+          return chess(k, item);
+        case "stool":
+          return stool(k, item);
+        case "beanbag":
+          return beanbag(k);
       }
     }),
   );

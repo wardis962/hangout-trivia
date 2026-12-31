@@ -4,6 +4,7 @@ import { hotPotato } from "./hotPotato";
 import { howMuch } from "./howMuch";
 import { noDuplicates } from "./noDuplicates";
 import { runForIt } from "./runForIt";
+import { throughTheRoof } from "./throughTheRoof";
 import type { GameModeHandler } from "./types";
 import { whereInJordan } from "./whereInJordan";
 
@@ -30,3 +31,4 @@ registerMode(runForIt);
 registerMode(whereInJordan);
 registerMode(bluff);
 registerMode(howMuch);
+registerMode(throughTheRoof);

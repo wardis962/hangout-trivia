@@ -13,10 +13,8 @@ import {
   Vector3,
   type Group,
   type InstancedMesh,
-  type Mesh,
   type PointLight,
 } from "three";
-import Label from "../Label";
 import { Kit } from "./kit";
 
 const FLAME = new LatheGeometry([[0, 0], [0.13, 0.08], [0.17, 0.22], [0.12, 0.42], [0.05, 0.62], [0, 0.78]].map(([r, y]) => new Vector2(r, y)), 10);
@@ -135,53 +133,3 @@ export function WardrobeDoors({ x, z, open, onUse }: { x: number; z: number; ope
   );
 }
 
-/** The dome of the big button: red when not ready, green and pushed in when ready. */
-export function ReadyButton({
-  pressed,
-  near,
-  label,
-  onUse,
-}: {
-  pressed: boolean;
-  near: boolean;
-  label: string;
-  onUse: () => void;
-}) {
-  const dome = useRef<Mesh>(null);
-  const ring = useRef<Mesh>(null);
-  useFrame(({ clock }, dt) => {
-    if (dome.current) {
-      const target = pressed ? 0.9 : 0.99;
-      dome.current.position.y += (target - dome.current.position.y) * Math.min(1, dt * 14);
-    }
-    if (ring.current) {
-      const pulse = 1 + Math.sin(clock.elapsedTime * 6) * 0.06;
-      ring.current.scale.set(pulse, pulse, 1);
-    }
-  });
-  const color = pressed ? "#2fd27a" : "#ff4d4d";
-  return (
-    <group
-      onClick={(e) => {
-        e.stopPropagation();
-        onUse();
-      }}
-    >
-      <mesh ref={dome} position={[0, 0.99, 0]} scale={[1, 0.62, 1]}>
-        <sphereGeometry args={[0.49, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={near ? 0.7 : 0.35} roughness={0.2} />
-      </mesh>
-      <mesh ref={ring} position={[0, 0.9, 0]} rotation={[-Math.PI / 2, 0, 0]} visible={near}>
-        <ringGeometry args={[0.8, 0.9, 40]} />
-        <meshBasicMaterial color="#ffe08a" />
-      </mesh>
-      <Label position={[0, 2, 0]}>
-        {label && (
-          <span className="whitespace-nowrap rounded-full bg-night/80 px-2.5 py-0.5 text-sm font-extrabold text-ember">
-            {label}
-          </span>
-        )}
-      </Label>
-    </group>
-  );
-}

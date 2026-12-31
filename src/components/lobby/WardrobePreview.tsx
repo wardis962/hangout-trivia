@@ -3,8 +3,9 @@
 import { useEffect, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type { Group } from "three";
-import type { Equipped } from "@/shared/cosmetics";
+import type { Equipped, Level } from "@/shared/cosmetics";
 import CharacterModel from "./characters";
+import { Glow } from "./characters/effects";
 import type { Motion } from "./characters/motion";
 
 /** Shows off everything a character does, on a loop. */
@@ -48,7 +49,17 @@ function Zoom() {
   return null;
 }
 
-export default function WardrobePreview({ equipped }: { equipped: Equipped }) {
+/** The stage gets richer with the level: wood, then colored rims, then gold. */
+const STAGE: Record<Level, { floor: string; rim: string | null; glow: number }> = {
+  1: { floor: "#5a3720", rim: null, glow: 0 },
+  2: { floor: "#5a3720", rim: "#4cc38a", glow: 0 },
+  3: { floor: "#2f3f63", rim: "#7cc4ff", glow: 1.5 },
+  4: { floor: "#43306b", rim: "#c79bff", glow: 1.7 },
+  5: { floor: "#7a2433", rim: "#ffc62e", glow: 2 },
+};
+
+export default function WardrobePreview({ equipped, level = 1 }: { equipped: Equipped; level?: Level }) {
+  const stage = STAGE[level];
   return (
     <Canvas
       orthographic
@@ -61,8 +72,15 @@ export default function WardrobePreview({ equipped }: { equipped: Equipped }) {
       <directionalLight position={[3, 6, 5]} color="#ffdcb0" intensity={1.6} />
       <mesh position={[0, -0.06, 0]}>
         <cylinderGeometry args={[1.05, 1.15, 0.12, 36]} />
-        <meshStandardMaterial color="#5a3720" />
+        <meshStandardMaterial color={stage.floor} />
       </mesh>
+      {stage.rim && (
+        <mesh position={[0, 0, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[1.06, 0.035, 8, 48]} />
+          <meshStandardMaterial color={stage.rim} emissive={stage.rim} emissiveIntensity={0.6} roughness={0.3} />
+        </mesh>
+      )}
+      {stage.rim && stage.glow > 0 && <Glow flat color={stage.rim} size={stage.glow} position={[0, 0.02, 0]} />}
       {/* A new character remounts, so its entrance plays. */}
       <Turntable key={equipped.character} equipped={equipped} />
     </Canvas>

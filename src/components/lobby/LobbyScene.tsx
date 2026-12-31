@@ -7,6 +7,7 @@ import { ARENA_HALF_HEIGHT, ARENA_HALF_WIDTH } from "@/shared/arena";
 import type { PlayerPublic, RunForItView } from "@/shared/types";
 import Arena from "./Arena";
 import { LabelLayer } from "./Label";
+import Football from "./Football";
 import Avatar, { type Performance } from "./Avatar";
 import Room, { type RoomProps } from "./Room";
 import { DROP_BREAK_AT, PER_ROW, ROW_GAP, SPOT_GAP, STAGE_Y } from "./stage";
@@ -114,6 +115,7 @@ export default function LobbyScene({
             shadow-bias={-0.001}
           />
           {arena ? <Arena view={arena} controller={controller} /> : <Room {...stations} />}
+          {!arena && <Football controller={controller} playerId={playerId} playing={stations.playing} />}
           {players.map((p) => (
             <Avatar
               key={p.playerId}

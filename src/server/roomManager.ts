@@ -19,6 +19,7 @@ import {
   type Equipped,
 } from "../shared/cosmetics";
 import { clampToArena } from "../shared/arena";
+import { BALL_START, KICK_COOLDOWN_MS, KICK_GRACE, KICK_REACH, kicked, roll, type Ball, type Kick } from "../shared/ball";
 import { SLAP_COOLDOWN_MS, SLAP_GRACE, SLAP_REACH, SLAP_SHIELD_MS, type Slap } from "../shared/slap";
 import { MAX_SERVER_SPEED, SPAWN_POINT, WARDROBE_ZONE, clampToRoom, inRect, moveWithCollision } from "../shared/lobby";
 import { slapPush } from "./slap";
@@ -55,6 +56,8 @@ interface Player {
   /** When this player may slap again, and until when nobody can slap them. */
   slapFrom: number;
   shieldUntil: number;
+  /** When this player may kick the ball again. */
+  kickFrom: number;
 }
 
 interface Room {
@@ -74,6 +77,8 @@ interface Room {
   emptyTimer: ReturnType<typeof setTimeout> | null;
   /** Someone moved since the last position broadcast. */
   positionsDirty: boolean;
+  /** The football as it was at `at`. Where it is now follows from that. */
+  ball: Ball & { at: number };
 }
 
 // Keep an all-offline room alive briefly so refreshes and app-switching don't destroy it.
@@ -125,6 +130,7 @@ function newPlayer(playerId: string, nickname: string, socketId: string): Player
     equipped: { ...DEFAULT_EQUIPPED },
     slapFrom: 0,
     shieldUntil: 0,
+    kickFrom: 0,
   };
 }
 
@@ -193,6 +199,7 @@ export function createRoom(
     payouts: [],
     emptyTimer: null,
     positionsDirty: false,
+    ball: { ...BALL_START, at: Date.now() },
   };
   room.players.set(playerId, newPlayer(playerId, nickname, socketId));
   rooms.set(room.code, room);
@@ -363,6 +370,24 @@ export function slapPlayer(code: RoomCode, playerId: string, targetId: unknown, 
   return { ...slap, to: landing };
 }
 
+export function whereIsBall(code: RoomCode | null, now: number): Ball | null {
+  const room = getRoom(code);
+  return room ? roll(room.ball, (now - room.ball.at) / 1000).ball : null;
+}
+
+/** Null when that is not possible right now. */
+export function kickBall(code: RoomCode, playerId: string, angle: unknown, soft: unknown, now: number): Kick | null {
+  const room = rooms.get(code);
+  const player = room?.players.get(playerId);
+  const ball = whereIsBall(code, now);
+  if (!room || !player || !ball || room.phase !== "LOBBY" || typeof angle !== "number" || !Number.isFinite(angle)) return null;
+  if (now < player.kickFrom || Math.hypot(ball.x - player.x, ball.y - player.y) > KICK_REACH + KICK_GRACE) return null;
+  player.kickFrom = now + KICK_COOLDOWN_MS;
+  const next = kicked(ball, angle, soft === true);
+  room.ball = { ...next, at: now };
+  return { ...next, playerId };
+}
+
 export function equipPlayer(code: RoomCode, playerId: string, equipped: unknown): Room | null {
   const room = rooms.get(code);
   const player = room?.players.get(playerId);
@@ -486,8 +511,13 @@ function playNext(room: Room, match: Match, now: number): void {
   else beginGame(room, mode, { teams: structuredClone(match.teams), short: true }, now);
 }
 
-function pay(room: Room, coins: ReadonlyMap<string, CoinBreakdown>): void {
-  const payout: Payout = { id: randomUUID(), coins: Object.fromEntries(Array.from(coins, ([id, c]) => [id, totalCoins(c)])) };
+function pay(room: Room, coins: ReadonlyMap<string, CoinBreakdown>, winners: string[] = [], mvp: string | null = null): void {
+  const payout: Payout = {
+    id: randomUUID(),
+    coins: Object.fromEntries(Array.from(coins, ([id, c]) => [id, totalCoins(c)])),
+    winners,
+    mvp,
+  };
   room.payouts = [...room.payouts, payout].slice(-MAX_PAYOUTS);
 }
 
@@ -500,8 +530,9 @@ function finishGame(room: Room, now: number): void {
   const full = mode.fullScore(room.game.state);
   const { match } = room;
   if (!match) {
-    const coins = gameCoins(results, full, soloWinners(results));
-    pay(room, coins);
+    const winners = soloWinners(results);
+    const coins = gameCoins(results, full, winners);
+    pay(room, coins, winners);
     room.podium = {
       id: randomUUID(),
       modeId: mode.info.id,
@@ -543,7 +574,7 @@ function finishMatch(room: Room, match: Match, winner: TeamId | null): void {
     const bonus = new Map(
       match.teams[winner].map((id) => [id, { ...noCoins(), bonus: MATCH_WIN_COINS + (id === mvp ? MVP_COINS : 0) }]),
     );
-    pay(room, bonus);
+    pay(room, bonus, [...match.teams[winner]], mvp);
     addCoins(match, bonus);
   }
   match.modeId = null;

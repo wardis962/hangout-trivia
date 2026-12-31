@@ -1,5 +1,4 @@
 // Drawings for the wardrobe, matching the game picker: the poster backdrop, tab icons and one icon per item.
-import { Cushion } from "@/components/modes/artKit";
 import type { CosmeticKind } from "@/shared/cosmetics";
 
 const INK = "#1a1216";
@@ -22,46 +21,78 @@ function Smile({ x = 24, y, size = 1 }: { x?: number; y: number; size?: number }
 }
 
 const BUDDIES: Record<string, (color: string) => React.ReactNode> = {
+  // A falafel in its paper.
   ember: (c) => (
     <>
-      <path d="M25 2c2 9 16 15 16 28a17 15 0 0 1-34 0c0-8 5-11 7-18 3 2 5 5 5 8 5-4 7-10 6-18Z" fill={c} />
-      <path d="M24 20c3 5 10 8 10 15a10 9 0 0 1-20 0c0-7 7-10 10-15Z" fill="#ffe3a1" />
+      <circle cx={24} cy={22} r={17} fill="#b9762f" />
+      <path d="M11 13q5-8 13-8 9 0 14 8" stroke="#dca35a" strokeWidth={3} strokeLinecap="round" />
+      <path d="m14 13 2-1m6-4 2 1m7 3 2 1m3 6 1 2M10 21l1-2" stroke="#fff0cf" strokeWidth={2.4} strokeLinecap="round" />
+      <path d="m19 12 1 1m9-5 1 1" stroke="#6fbf52" strokeWidth={2.6} strokeLinecap="round" />
+      <path d="m5 27 4.700 4 4.800-3 4.700 4 4.800-3 4.800 3 4.700-4 4.800 3 4.700-4-6 16q-1 3-4 3H15q-3 0-4-3Z" fill={c} />
+      <Smile y={21} />
+    </>
+  ),
+  // A coffee cup without a handle.
+  mugsy: (c) => (
+    <>
+      <path d="M19 8q-3-3 0-6m9 6q-3-3 0-6" stroke={CREAM} strokeWidth={2.4} strokeLinecap="round" opacity={0.7} />
+      <path d="M6 14h36q-1 16-9 27-1.500 3-5 3h-8q-3.500 0-5-3Q7 30 6 14Z" fill={c} />
+      <ellipse cx={24} cy={14} rx={18} ry={4} fill="#4a2614" stroke={CREAM} strokeWidth={2.6} />
+      <path d="m15 38 3-3 3 3 3-3 3 3 3-3 3 3" stroke={CREAM} strokeWidth={2} strokeLinejoin="round" />
+      <Smile y={25} />
+    </>
+  ),
+  // A woven cushion.
+  puff: (c) => (
+    <>
+      <path d="M5 6q19 5 38 0-4 18 0 36-19-5-38 0 4-18 0-36Z" fill={c} />
+      <path d="M6 11q18 4 36 0l-1 7q-17 3-34 0Zm1 19q17-3 34 0l1 7q-18-4-36 0Z" fill="#2b1c22" />
+      <path d="m9 15 3-2 3 2-3 2Zm9 1 3-2 3 2-3 2Zm9 0 3-2 3 2-3 2Zm8-1 3-2 2 2-2 2ZM9 33l3-2 3 2-3 2Zm9-1 3-2 3 2-3 2Zm9 0 3-2 3 2-3 2Zm8 1 3-2 2 2-2 2Z" fill={CREAM} />
+      {[[5, 6], [43, 6], [5, 42], [43, 42]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r={3.6} fill={CREAM} />)}
+      <Smile y={23} />
+    </>
+  ),
+  // An olive tree in a pot.
+  sprout: (c) => (
+    <>
+      <path d="M24 22V8" stroke="#8d6a4a" strokeWidth={4} strokeLinecap="round" />
+      {[[-62, "#6f9a52"], [-34, "#a9c08a"], [-8, "#4f7d3f"], [18, "#a9c08a"], [42, "#6f9a52"], [66, "#4f7d3f"]].map(([turn, green]) => (
+        <path key={turn} d="M24 20q-5-9 0-18 5 9 0 18Z" fill={String(green)} transform={`rotate(${turn} 24 20)`} />
+      ))}
+      <ellipse cx={12} cy={16} rx={3} ry={3.8} fill="#4a2f4f" />
+      <ellipse cx={35} cy={17} rx={3} ry={3.8} fill="#a8bf4a" />
+      <path d="M10 25h28l-3 16a4 4 0 0 1-4 3H17a4 4 0 0 1-4-3Z" fill={c} />
+      <rect x={7} y={20} width={34} height={7} rx={3} fill={CREAM} />
       <Smile y={33} />
     </>
   ),
-  mugsy: (c) => (
-    <>
-      <path d="M36 21h3a6 6 0 0 1 0 13h-4" stroke={c} strokeWidth={4.5} />
-      <path d="M7 14h30l-2.5 26a5 5 0 0 1-5 4h-15a5 5 0 0 1-5-4Z" fill={c} />
-      <rect x={13} y={5} width={9} height={8} rx={2.5} fill={CREAM} transform="rotate(-10 17 9)" />
-      <rect x={23} y={4} width={9} height={8} rx={2.5} fill="#ffd9df" transform="rotate(12 27 8)" />
-      <rect x={4.5} y={11} width={35} height={6} rx={3} fill={CREAM} />
-      <Smile x={22} y={27} />
-    </>
-  ),
-  puff: (c) => (
-    <g transform="translate(24 23) scale(.86)">
-      <Cushion x={0} y={0} color={c} />
-    </g>
-  ),
-  sprout: (c) => (
-    <>
-      <path d="M24 21C23 12 15 6 7 8c1 8 8 13 17 13Z" fill={LEAF} />
-      <path d="M24 21c0-10 7-16 16-15 0 9-7 15-16 15Z" fill="#6fd67a" />
-      <path d="M10 24h28l-3 17a4 4 0 0 1-4 3H17a4 4 0 0 1-4-3Z" fill={c} />
-      <rect x={7} y={19} width={34} height={7} rx={3} fill={CREAM} />
-      <Smile y={32} />
-    </>
-  ),
+  // A lantern with a moon on top.
   glim: (c) => (
     <>
-      <circle cx={24} cy={29} r={12.5} fill="#fff0c9" />
-      <path d="M16 40h16l2.5 5h-21Z" fill={GOLD} />
-      <path d="M16 4h16l10 18H6Z" fill={c} stroke={c} strokeWidth={3} strokeLinejoin="round" />
-      <path d="M6 23h36" stroke={GOLD} strokeWidth={3} strokeLinecap="round" />
-      <Smile y={29} size={0.9} />
-      <circle cx={5} cy={34} r={2} fill="#fff2a8" />
-      <circle cx={43} cy={31} r={2} fill="#fff2a8" />
+      <path d="M27 1a4 4 0 1 0 1 6 3.500 3.500 0 0 1-1-6Z" fill={GOLD} />
+      <path d="M20 9h8l9 9H11Z" fill={c} stroke={c} strokeWidth={2} strokeLinejoin="round" />
+      <path d="M11 20h26l-3 20H14Z" fill="#fff0c9" stroke={GOLD} strokeWidth={2.600} strokeLinejoin="round" />
+      <path d="M9 19h30M14 41h20" stroke={GOLD} strokeWidth={4} strokeLinecap="round" />
+      <path d="M13 24h22M14.500 36.500h19" stroke={c} strokeWidth={2.600} />
+      <Smile y={29} size={0.85} />
+      <circle cx={5} cy={32} r={2} fill="#fff2a8" />
+      <circle cx={43} cy={28} r={2} fill="#fff2a8" />
+    </>
+  ),
+  // A camel, head first.
+  jamal: (c) => (
+    <>
+      <path d="M3 46q0-17 11-19 6-9 12 0 14 1 16 19Z" fill="#c98f4c" />
+      <path d="M7 32q12-9 30 0l1 5q-16-6-32 0Z" fill={c} />
+      <path d="M6 37q16-6 32 0" stroke={GOLD} strokeWidth={2.400} />
+      <path d="M12 13 7 7q-1 7 4 10Zm24 0 5-6q1 7-4 10Z" fill="#c98f4c" />
+      <rect x={11} y={5} width={26} height={29} rx={12} fill="#e2b574" />
+      <path d="M17 7q2-6 7-5 5-1 7 5-7 3-14 0Z" fill="#8f5d2b" />
+      <path d="M11.500 13q12.500 4 25 0" stroke="#a8323a" strokeWidth={2.800} />
+      <ellipse cx={24} cy={27} rx={9.500} ry={6.500} fill="#f5dfb4" />
+      <Smile y={20} />
+      <circle cx={12} cy={16} r={2.200} fill={GOLD} />
+      <circle cx={36} cy={16} r={2.200} fill={GOLD} />
     </>
   ),
   rollo: (c) => (
@@ -124,6 +155,31 @@ const HATS: Record<string, React.ReactNode> = {
       <circle cx={24} cy={29} r={3} fill="#ff4d6d" />
       <circle cx={15.5} cy={30} r={2.4} fill="#4dd2ff" />
       <circle cx={32.5} cy={30} r={2.4} fill="#7dff8a" />
+    </>
+  ),
+  // A coffee pot, pouring from the left.
+  dallah: (
+    <>
+      <path d="M33 17c10-3 13 4 11 11s-6 9-10 9" stroke="#d98a1c" strokeWidth={4} strokeLinecap="round" />
+      <path d="M17 21C9 19 7 14 3 13c1 9 5 15 13 17Z" fill="#e6a52a" />
+      <path d="M17 17h16c-2 6 5 11 5 19 0 5-3 8-6 8H18c-3 0-6-3-6-8 0-8 7-13 5-19Z" fill={GOLD} />
+      <path d="M16 17c1-6 5-8 9-8s8 2 9 8Z" fill="#e6a52a" />
+      <path d="M25 9V5" stroke={GOLD} strokeWidth={3} strokeLinecap="round" />
+      <circle cx={25} cy={4} r={2.5} fill="#fff3c4" />
+      <path d="M14 33q11 4 23 0" stroke={RUG} strokeWidth={3} />
+      <path d="M19 24c-2 4-3 6-3 9" stroke="#fff3c4" strokeWidth={2.500} strokeLinecap="round" />
+    </>
+  ),
+  // Rice, meat and almonds on a tray.
+  mansaf: (
+    <>
+      <path d="M8 30q4-15 16-15t16 15Z" fill="#fff6dc" />
+      <path d="M14 23q1-7 7-7 5 1 4 6-5 4-11 1Zm13 3q0-6 6-6 5 2 3 7-5 2-9-1Z" fill="#9a5a33" />
+      <path d="m20 15-3-8" stroke={CREAM} strokeWidth={3} strokeLinecap="round" />
+      <path d="m16 27 3 1m4-3 3 1m7 3 3-1M22 29l2 0" stroke="#e0a35a" strokeWidth={2.500} strokeLinecap="round" />
+      <path d="m12 28 1-1m14-7 1-1m1 10 1-1" stroke={LEAF} strokeWidth={2.500} strokeLinecap="round" />
+      <path d="M3 30h42q-2 10-12 10H15Q5 40 3 30Z" fill="#cfd8ee" />
+      <path d="M3 30h42" stroke="#f4f7ff" strokeWidth={3} strokeLinecap="round" />
     </>
   ),
   // The Treasury, with candles in front.

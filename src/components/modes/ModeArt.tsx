@@ -1,9 +1,11 @@
 // Drawings for the game picker: a poster and a small icon per game, starring the cushion from the lounge.
 import { RUN_FOR_IT } from "@/shared/arena";
+import { THROUGH_THE_ROOF } from "@/shared/throughTheRoof";
 import { WHERE_IN_JORDAN } from "@/shared/whereInJordan";
 import { CREAM, Cushion, EMBER, INK, LEAF, LILAC, RUG, TEAM_A, TEAM_B } from "./artKit";
 import { HowMuchIcon, HowMuchPoster } from "./howMuchArt";
 import { JORDAN_LAND } from "./jordanMaps";
+import { RoofIcon, RoofPoster } from "./roof/roofArt";
 
 function Says({ x, y, word, taken = false }: { x: number; y: number; word: string; taken?: boolean }) {
   return (
@@ -183,6 +185,7 @@ const POSTERS: Record<string, () => React.ReactNode> = {
   [WHERE_IN_JORDAN]: WhereInJordanPoster,
   bluff: BluffPoster,
   "how-much": HowMuchPoster,
+  [THROUGH_THE_ROOF]: RoofPoster,
 };
 
 export function ModePoster({ modeId, className }: { modeId: string; className?: string }) {
@@ -196,6 +199,7 @@ export function ModePoster({ modeId, className }: { modeId: string; className?: 
 
 const ICONS: Record<string, React.ReactNode> = {
   "how-much": <HowMuchIcon />,
+  [THROUGH_THE_ROOF]: <RoofIcon />,
   // A mask with a very long nose.
   bluff: (
     <>

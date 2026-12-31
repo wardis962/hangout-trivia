@@ -23,6 +23,7 @@ import type {
   RunForItView,
 } from "@/shared/types";
 import { RUN_FOR_IT } from "@/shared/arena";
+import { THROUGH_THE_ROOF } from "@/shared/throughTheRoof";
 import { WHERE_IN_JORDAN } from "@/shared/whereInJordan";
 import type { Performance } from "@/components/lobby/Avatar";
 import Joystick from "@/components/lobby/Joystick";
@@ -41,21 +42,23 @@ import NoDuplicates from "@/components/modes/NoDuplicates";
 import ModePicker from "@/components/modes/ModePicker";
 import RunForIt from "@/components/modes/RunForIt";
 import WhereInJordan from "@/components/modes/WhereInJordan";
-import { HangerIcon, LeaveIcon } from "@/components/ui/icons";
+import UseButton from "@/components/lobby/UseButton";
+import { LeaveIcon } from "@/components/ui/icons";
 import SoundToggle from "@/components/ui/SoundToggle";
 import { play } from "@/lib/sound";
 
 // Three.js is browser-only; load it after hydration.
 const LobbyScene = dynamic(() => import("@/components/lobby/LobbyScene"), { ssr: false });
+const ThroughTheRoof = dynamic(() => import("@/components/modes/roof/ThroughTheRoof"), { ssr: false });
 const loadPodium = () => import("@/components/podium/PodiumShow");
 const PodiumShow = dynamic(loadPodium, { ssr: false });
 
 /** These games fill the screen with their own scene, characters included, so the lounge makes room. */
-const OWN_SCENE = new Set<string>([WHERE_IN_JORDAN, "how-much"]);
+const OWN_SCENE = new Set<string>([WHERE_IN_JORDAN, "how-much", THROUGH_THE_ROOF]);
 
 /** Turns the game view into what each character does on stage. */
 function performancesFor(players: PlayerPublic[], view: GameView | null): Map<string, Performance> {
-  if (!view || view.modeId === WHERE_IN_JORDAN || view.modeId === "how-much") return new Map();
+  if (!view || view.modeId === WHERE_IN_JORDAN || view.modeId === "how-much" || view.modeId === THROUGH_THE_ROOF) return new Map();
   if (view.modeId === RUN_FOR_IT) return runForItStage(players, view);
   if (view.modeId === "bluff") return bluffStage(players, view);
   return view.modeId === "hot-potato" ? hotPotatoStage(players, view) : noDuplicatesStage(players, view);
@@ -323,6 +326,11 @@ export default function RoomPage() {
     });
   }
 
+  /** Team Match needs no phones, so everyone else goes back to the lounge meanwhile. */
+  function openTeamBoard(): void {
+    getSocket().emit("leader:backToLobby", () => router.push("/teams"));
+  }
+
   function backToLobby(): void {
     setNotice(null);
     getSocket().emit("leader:backToLobby", (result) => {
@@ -398,8 +406,6 @@ export default function RoomPage() {
   const guests = room.players.filter((p) => !p.isLeader);
   const readyCount = guests.filter((p) => p.ready).length;
   const allReady = readyCount === guests.length;
-  const actionLabel =
-    zone === "wardrobe" ? <span className="flex flex-col items-center"><HangerIcon />Outfit</span> : isLeader ? "▶ Start!" : myReady ? "✖ Not ready" : "✔ Ready!";
 
   return (
     <main className="relative flex h-dvh w-full flex-col overflow-hidden">
@@ -453,7 +459,7 @@ export default function RoomPage() {
           isLeader={isLeader}
           onSelect={showMode}
           onStart={startGame}
-          onTeamMatch={() => getSocket().emit("leader:openTeams", shout)}
+          onTeamMatch={openTeamBoard}
         />
       )}
 
@@ -491,6 +497,7 @@ export default function RoomPage() {
           playerId={playerId}
           isLeader={isLeader}
           coins={profile.coins}
+          feats={profile.feats}
           onBackToLobby={backToLobby}
         />
       )}
@@ -533,6 +540,16 @@ export default function RoomPage() {
         />
       )}
 
+      {view?.modeId === THROUGH_THE_ROOF && playerId && (
+        <ThroughTheRoof
+          view={view}
+          players={room.players}
+          playerId={playerId}
+          onSubmit={(text) => getSocket().emit("mode:answer", { text }, () => undefined)}
+          onNext={next}
+        />
+      )}
+
       {view?.modeId === "how-much" && playerId && (
         <HowMuch
           view={view}
@@ -568,30 +585,23 @@ export default function RoomPage() {
             stations={{
               playing: view !== null,
               zone: inLobby ? zone : null,
-              // For the leader the button turns green once everyone else is ready.
-              ready: isLeader ? allReady : myReady,
-              readyLabel: inLobby ? `${readyCount}/${guests.length} ready` : "",
+              ready: readyCount + 1,
+              total: guests.length + 1,
+              readyLabel: inLobby && guests.length > 0 ? `${readyCount}/${guests.length} ready` : "",
               onUse: inLobby ? interact : () => undefined,
             }}
           />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-night/70 to-transparent" />
           {inLobby && !zone && !wardrobeOpen && (
             <p className="anim-rise pointer-events-none absolute inset-x-0 top-16 z-10 mx-auto w-fit rounded-full bg-night-2/80 px-4 py-1.5 text-center text-sm font-bold text-cream/90">
-              {isLeader ? "Walk to the glowing table to start" : "Walk to the glowing table to get ready"}
+              {isLeader ? "Walk to the coffee table to start" : "Walk to the coffee table to get ready"}
             </p>
           )}
           {(inLobby || (inArena && arenaView?.stage !== "results")) && (
             <Joystick onChange={controller.setJoystick} seeThrough={inArena} />
           )}
           {inLobby && zone && !wardrobeOpen && (
-            <button
-              className={`btn btn-lg anim-pop anim-glow absolute right-4 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-20 h-24 w-24 !rounded-full !p-0 text-center text-base ${
-                zone === "ready" && !isLeader && myReady ? "btn-rug" : zone === "ready" ? "btn-leaf" : ""
-              }`}
-              onClick={interact}
-            >
-              {actionLabel}
-            </button>
+            <UseButton zone={zone} isLeader={isLeader} ready={myReady} waiting={guests.length - readyCount} onUse={interact} />
           )}
           {inLobby && wardrobeOpen && (
             <WardrobeDrawer profile={profile} onEquip={equip} onClose={() => setWardrobeOpen(false)} />

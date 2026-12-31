@@ -10,8 +10,8 @@ const game = Baloo_Bhaijaan_2({
 });
 
 export const metadata: Metadata = {
-  title: "Hangout Trivia",
-  description: "Real-time multiplayer hangout trivia",
+  title: "Tasheh | طشة",
+  description: "The trivia night you play with your friends, on your phones.",
 };
 
 export const viewport: Viewport = {
