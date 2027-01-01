@@ -39,6 +39,22 @@ const ERROR_TEXT: Record<RoomError, string> = {
 const SAME_KEY: Record<string, string> = Object.fromEntries([..."ضصثقفغعهخحشسيبلاتنمئءؤرىة"].map((letter, i) => [letter, "QWERTYUIOPASDFGHJKLZXCVNM"[i]]));
 const codeFrom = (typed: string): string => typed.replace(/./g, (letter) => SAME_KEY[letter] ?? letter).replace(/[^a-z]/gi, "");
 
+/** What somebody typed on a slow connection before the page was ready. React empties the fields when it takes over, so this watches them until then. */
+const early = { name: "", code: "" };
+function watchFields(): void {
+  const typed = (id: string): string => document.querySelector<HTMLInputElement>(`#${id}`)?.value ?? "";
+  early.name = typed("home-name");
+  early.code = codeFrom(typed("home-code"));
+}
+if (typeof document !== "undefined") {
+  watchFields();
+  // On the window and first in line: React holds these events back while it takes over.
+  window.addEventListener("input", watchFields, true);
+}
+const earlyName = (): string => early.name;
+const earlyCode = (): string => early.code;
+const nothing = (): string => "";
+
 /** The room in an invite link, if there is one. */
 const invitedTo = (): string => codeFrom(new URLSearchParams(window.location.search).get("join") ?? "").slice(0, ROOM_CODE_LENGTH).toUpperCase();
 const never = (): (() => void) => () => undefined;
@@ -48,17 +64,21 @@ export default function HomePage() {
   const router = useRouter();
   const profile = useSyncExternalStore(subscribeProfile, getProfileSnapshot, getServerProfileSnapshot);
   const [typedNickname, setTypedNickname] = useState<string | null>(null);
-  const nickname = typedNickname ?? profile?.nickname ?? "";
+  const nameBefore = useSyncExternalStore(never, earlyName, nothing);
+  const codeBefore = useSyncExternalStore(never, earlyCode, nothing);
+  const nickname = typedNickname ?? (nameBefore || (profile?.nickname ?? ""));
   const setNickname = setTypedNickname;
   const invited = useSyncExternalStore(never, invitedTo, () => "");
   const [typedCode, setCode] = useState<string | null>(null);
-  const code = typedCode ?? invited;
+  const code = typedCode ?? (codeBefore || invited);
   /** In English: translated where it is shown, so it follows the language button. */
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [account, setAccount] = useState<{ mode: AccountMode; was: string | undefined } | null>(null);
 
   useEffect(armSound, []);
+  // From here on the fields work by themselves.
+  useEffect(() => window.removeEventListener("input", watchFields, true), []);
 
   function submit(kind: "create" | "join"): void {
     play("tap");
@@ -66,6 +86,7 @@ export default function HomePage() {
     setBusy(true);
     const me = { ...loadProfile(), nickname: nickname.trim() };
     saveProfile(me);
+    early.name = early.code = "";
 
     const socket = getSocket();
     const send = (): void => {
@@ -136,6 +157,7 @@ export default function HomePage() {
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-extrabold uppercase tracking-wider text-muted rtl:tracking-normal">{t("Your name")}</span>
           <input
+            id="home-name"
             className="field text-center text-xl"
             value={nickname}
             maxLength={NICKNAME_MAX_LENGTH}
@@ -180,6 +202,7 @@ export default function HomePage() {
               ))}
             </span>
             <input
+              id="home-code"
               className="absolute inset-0 h-full w-full cursor-text opacity-0"
               value={code}
               maxLength={ROOM_CODE_LENGTH}
@@ -234,7 +257,10 @@ export default function HomePage() {
           canLogIn
           onClose={() => {
             // Somebody else now: their name, not the one typed before.
-            if (loadProfile().playerId !== account.was) setTypedNickname(null);
+            if (loadProfile().playerId !== account.was) {
+              early.name = "";
+              setTypedNickname(null);
+            }
             setAccount(null);
           }}
         />
