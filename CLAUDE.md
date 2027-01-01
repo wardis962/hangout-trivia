@@ -62,6 +62,9 @@ Nobody ever has to log in to play. The user wants joining to stay as easy as it 
 - Change amounts only with `coins = coins + n`, in line per player (`inLine`, `later`). What is loaded in memory changes at once.
 - Test servers set `HISTORY_FILE` or `DB_DIR`, so they never open the real `.data/db`. `DB_DIR=memory` is a real database that is gone afterwards. Only one server may have `.data/db` open.
 - Coins from before accounts are taken over once, and only on the laptop database. Online everybody starts with 100: the browser could say anything. The laptop database is meant to be copied online before the launch.
+- Screens without a name (Team Match on a laptop) have no account, but their questions are remembered by their id.
+- Keys belong to the character only when nobody is typing: `isTyping` in `src/lib/typing.ts`.
+- Before going online: set `TRUST_PROXY=1` behind a host's proxy, or the limits per address (`limiter`) see everybody as one. 200 new accounts per address and hour may be too few when a phone company puts many people behind one address. And when the database is down, the podium still shows coins that nobody gets.
 - Later, maybe: Google as a second way to log in.
 
 ## Arabic and English

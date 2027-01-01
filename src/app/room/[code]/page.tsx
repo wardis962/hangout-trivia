@@ -54,6 +54,7 @@ import { setDeviceLang, setRoomLang, translate, useT } from "@/lib/i18n";
 import type { Lang } from "@/shared/lang";
 import SoundToggle from "@/components/ui/SoundToggle";
 import { play } from "@/lib/sound";
+import { isTyping } from "@/lib/typing";
 
 // Three.js is browser-only; load it after hydration.
 const LobbyScene = dynamic(() => import("@/components/lobby/LobbyScene"), { ssr: false });
@@ -332,7 +333,7 @@ export default function RoomPage() {
   useEffect(() => {
     if (!inLobby) return;
     const onKey = (e: KeyboardEvent): void => {
-      if (e.code === "KeyE" && !e.repeat) interact();
+      if (e.code === "KeyE" && !e.repeat && !isTyping(e)) interact();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

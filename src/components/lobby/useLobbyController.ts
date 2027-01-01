@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
 import { getSocket } from "@/lib/socket";
+import { isTyping } from "@/lib/typing";
 import {
   MOVE_SPEED,
   READY_ZONE,
@@ -144,7 +145,7 @@ export function useLobbyController(
     socket.on("lobby:positions", onPositions);
 
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (e.code in KEY_DIRS) {
+      if (e.code in KEY_DIRS && !isTyping(e)) {
         keysRef.current.add(e.code);
         e.preventDefault();
       }

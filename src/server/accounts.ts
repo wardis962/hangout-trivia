@@ -59,9 +59,13 @@ const IDLE_MS = 10 * 60_000;
 const RETRIES_MS = [500, 1_000, 2_000, 5_000, 10_000, 30_000];
 /** Nobody earned more than this before accounts existed. */
 const MAX_OLD_COINS = 20_000;
+/** Long enough for a whole evening in front of one screen. */
+const STRANGER_MS = 3 * 60 * 60_000;
 
 let db: Db | null = null;
 const accounts = new Map<string, Account>();
+/** Screens without an account, like a laptop that only plays Team Match, and when they were last used. Only their questions are kept. */
+const strangers = new Map<string, number>();
 /** Hash of a device's secret -> player, for everybody who is loaded. */
 const devices = new Map<string, string>();
 /** The last thing in line for each player. */
@@ -147,6 +151,11 @@ function accountFrom(row: Row): Account {
   return { playerId: row.player_id, username: row.username, nickname: row.nickname, coins: row.coins, bought: row.items, equipped, feats, usedAt: Date.now() };
 }
 
+async function recall(playerId: string, from: Db): Promise<void> {
+  const seen = await from.query<{ question: string; seen_at: number }>("select question, seen_at from seen_questions where player_id = $1", [playerId]);
+  recallSeen(playerId, seen.map((s) => [s.question, s.seen_at]));
+}
+
 /** Puts an account in memory. In line, so a payout on its way is either in the row already or comes after. */
 function load(playerId: string, from: Db): Promise<Account | null> {
   return inLine(playerId, async () => {
@@ -154,8 +163,7 @@ function load(playerId: string, from: Db): Promise<Account | null> {
     if (here) return here;
     const [row] = await from.query<Row>(`update players set seen_at = now() where player_id = $1 returning ${COLUMNS}`, [playerId]);
     if (!row) return null;
-    const seen = await from.query<{ question: string; seen_at: number }>("select question, seen_at from seen_questions where player_id = $1", [playerId]);
-    recallSeen(playerId, seen.map((s) => [s.question, s.seen_at]));
+    await recall(playerId, from);
     const account = accountFrom(row);
     accounts.set(playerId, account);
     return account;
@@ -209,7 +217,18 @@ async function greet(device: string, hello: Partial<Hello>, mayCreate: () => boo
   const playerId = session?.player_id ?? (nickname && mayCreate() ? await create(device, hello, nickname, from) : null);
   const account = playerId ? await load(playerId, from) : null;
   if (account) devices.set(device, account.playerId);
+  else if (isPlayerId(hello.playerId)) await meetStranger(hello.playerId, from);
   return account;
+}
+
+async function meetStranger(playerId: string, from: Db): Promise<void> {
+  if (!strangers.has(playerId)) {
+    const [somebody] = await from.query("select 1 from players where player_id = $1", [playerId]);
+    // Their history is theirs.
+    if (somebody) return;
+    await recall(playerId, from);
+  }
+  strangers.set(playerId, Date.now());
 }
 
 /** The account of a device that connects. Makes one with the first name. Two tabs at once get the same one. */
@@ -372,10 +391,11 @@ export async function logOut(account: Account, device: string): Promise<AccountR
   return { ok: true };
 }
 
-/** Notes what players with an account have been asked. */
+/** Notes what everybody the server knows has been asked. */
 export function rememberSeen(playerIds: readonly string[], question: string, now: number): void {
   for (const playerId of playerIds) {
-    if (!accounts.has(playerId)) continue;
+    if (strangers.has(playerId)) strangers.set(playerId, now);
+    else if (!accounts.has(playerId)) continue;
     later(playerId, (to) =>
       to.query("insert into seen_questions (player_id, question, seen_at) values ($1, $2, $3) on conflict (player_id, question) do update set seen_at = excluded.seen_at", [playerId, question, now]),
     );
@@ -389,6 +409,13 @@ export function sweep(isHere: (playerId: string) => boolean, now: number): void 
     if (now - account.usedAt < IDLE_MS || lines.has(account.playerId)) continue;
     accounts.delete(account.playerId);
     forgetSeen(account.playerId);
+  }
+  for (const [playerId, usedAt] of strangers) {
+    if (accounts.has(playerId)) strangers.delete(playerId);
+    else if (now - usedAt > STRANGER_MS) {
+      strangers.delete(playerId);
+      forgetSeen(playerId);
+    }
   }
   for (const [device, playerId] of devices) if (!accounts.has(playerId)) devices.delete(device);
 }

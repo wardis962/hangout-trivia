@@ -11,6 +11,7 @@ import { io, type Socket } from "socket.io-client";
 import { cleanPin, cleanUsername, isWeakPin, type AccountResult, type AccountView, type Hello, type OldProfile } from "../src/shared/account";
 import { DEFAULT_EQUIPPED, STARTING_COINS } from "../src/shared/cosmetics";
 import { NUMBER_QUESTIONS } from "../src/server/data/howMuchQuestions";
+import type { BoardView } from "../src/shared/board";
 import type { Ack, ClientToServerEvents, RoomCode, RoomState, ServerToClientEvents } from "../src/shared/types";
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -222,6 +223,13 @@ async function play(where: string, port: number, env: Record<string, string>, lo
     }
     check("broken messages do no harm", (await buy(b, "hat", "nope")).ok === false);
 
+    // Team Match on a laptop where nobody ever typed a name
+    const laptop = await phone("", newToken(), "laptop-screen-01");
+    const board = await call<Ack<BoardView>>((cb) => laptop.socket.emit("board:start", { playerId: "laptop-screen-01", teams: { A: { name: "A", character: "ember" }, B: { name: "B", character: "puff" } }, length: "full", lang: "en" }, cb));
+    await call((cb) => laptop.socket.emit("board:act", { kind: "pick", tile: 0, helper: null }, cb));
+    await call((cb) => laptop.socket.emit("board:act", { kind: "next" }, cb));
+    check("a screen without a name can play Team Match", board.ok && laptop.me === null);
+
     // A restart without any warning
     const before = { b: b.me, a: back.me };
     await sleep(700);
@@ -233,6 +241,7 @@ async function play(where: string, port: number, env: Record<string, string>, lo
     server = start();
     const [b3, a3] = await Promise.all([phone("Basma", b.token), phone("Ali", a.token)]);
     check("everything is still there after the server was killed", isDeepStrictEqual([b3.me, a3.me], [before.b, before.a]), [b3.me, before.b, a3.me, before.a]);
+    await phone("", laptop.token, "laptop-screen-01");
     for (const s of open) s.disconnect();
     await sleep(200);
   } finally {
@@ -245,9 +254,11 @@ async function play(where: string, port: number, env: Record<string, string>, lo
     (select count(*)::int from players where nickname = 'Ali') as ali,
     (select count(*)::int from payouts) as paid,
     (select count(distinct question)::int from seen_questions where player_id = 'acc-Basma-00000') as seen,
+    (select count(*)::int from seen_questions where player_id = 'laptop-screen-01') as screen,
     (select count(*)::int from players where pin_hash like '%7302%' or pin_hash like '%9051%') as plain`);
   check("one row per player, each payout once, and no PIN to read", tables.ali === 1 && tables.paid === 2 && tables.plain === 0, tables);
   check("the questions they have seen are remembered", Number(tables.seen) >= 3, tables);
+  check("also those of a screen without a name", Number(tables.screen) >= 1, tables);
 }
 
 async function onLaptop(): Promise<void> {

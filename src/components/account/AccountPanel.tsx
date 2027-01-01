@@ -40,7 +40,7 @@ export default function AccountPanel({ mode, canLogIn = false, onClose }: { mode
 
   // Somebody who has just saved or logged in sees what they have now.
   const screen: Screen = profile.username && picked !== "pin" ? "mine" : picked;
-  const leavesBehind = profile.linked && !profile.username && (profile.coins !== STARTING_COINS || profile.unlockedCosmetics.length > FREE_ITEM_IDS.length);
+  const leavesBehind = !profile.username && (profile.coins !== STARTING_COINS || profile.unlockedCosmetics.length > FREE_ITEM_IDS.length);
 
   function go(next: Screen): void {
     play("tap");
