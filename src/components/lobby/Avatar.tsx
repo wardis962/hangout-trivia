@@ -6,6 +6,7 @@ import { IcosahedronGeometry, Material, Mesh, type Group } from "three";
 import { msg, useT } from "@/lib/i18n";
 import { SLAP_REACH } from "@/shared/slap";
 import type { PlayerPublic } from "@/shared/types";
+import { absenceOf } from "@/components/ui/attention";
 import CharacterModel from "./characters";
 import { GLOVE } from "./characters/glove";
 import type { Motion, Pose } from "./characters/motion";
@@ -104,6 +105,7 @@ export default function Avatar({ player, isMe, controller, performance, slap, se
   const handRef = useRef<HTMLSpanElement>(null);
   const slapRef = useRef({ id: 0, at: 0 });
   const t = useT();
+  const absence = absenceOf(player);
   const slapped = slap ? SLAP_BUBBLES[slap.role] : null;
   // What people do in a game may be their own words, so only the slaps are translated here.
   const bubble = performance ? performance.bubble && { text: performance.bubble, tone: performance.tone } : slapped && { ...slapped, text: t(slapped.text) };
@@ -310,12 +312,14 @@ export default function Avatar({ player, isMe, controller, performance, slap, se
             dir="auto"
             className={`flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-extrabold ${
               isMe ? "bg-ember text-night" : "bg-night/75 text-cream"
-            } ${player.connected ? "" : "opacity-50"}`}
+            } ${player.connected || player.attention === "cheating" ? "" : "opacity-60"}`}
           >
             {!performance && player.ready && <span className={`me-1 ${isMe ? "" : "text-leaf"}`}>✓</span>}
             {/* In a game everyone stands close together, so long names have to give way. */}
             <span className={performance ? "max-w-16 truncate" : ""}>{player.nickname}</span>
             {onSlap && !isMe && player.connected && <span ref={handRef} className="ms-1" style={{ display: "none" }} aria-hidden>🖐️</span>}
+            {/* In a game there is only room for the icon. The bar at the top has the words. */}
+            {absence && <span className="ms-1">{absence.icon}{!performance && ` ${t(absence.text)}`}</span>}
             {performance?.badge && <span className="ms-1">{performance.badge}</span>}
           </span>
         </Label>

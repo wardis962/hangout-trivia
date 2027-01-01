@@ -45,6 +45,39 @@ export function CloseIcon() {
   );
 }
 
+export function ShareIcon() {
+  return (
+    <Icon className="h-[1.2em] w-[1.2em]">
+      <path d="M12 14.5V3.5M7.800 7.500 12 3.300l4.200 4.200M7 11H5.500v9.500h13V11H17" />
+    </Icon>
+  );
+}
+
+export function CopyIcon() {
+  return (
+    <Icon className="h-[1.2em] w-[1.2em]">
+      <path d="M9 9h11v11H9zM5.500 15H4V4h11v1.500" />
+    </Icon>
+  );
+}
+
+export function WhatsAppIcon() {
+  return (
+    <Icon className="h-[1.3em] w-[1.3em]">
+      <path d="M4 20.200 5.300 16A8.600 8.600 0 1 1 8.400 19Z" />
+      <path d="M9.200 8.300c-.4 3.400 2.900 6.900 6.300 6.600l.5-1.700-2-1-1 .9a5 5 0 0 1-2.100-2.200l.9-1-1-1.900Z" fill="currentColor" strokeWidth={1} />
+    </Icon>
+  );
+}
+
+export function TelegramIcon() {
+  return (
+    <Icon className="h-[1.2em] w-[1.2em]">
+      <path d="M3.500 11.500 20.500 4.500 17.500 19.500 11 15Zm7.500 3.500 9-10" />
+    </Icon>
+  );
+}
+
 export function CheckIcon() {
   return (
     <Icon className="h-[1.1em] w-[1.1em]">

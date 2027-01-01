@@ -7,7 +7,7 @@ import { useT } from "@/lib/i18n";
 import { play, vibrate } from "@/lib/sound";
 import { useCountdownTicks } from "@/lib/useCountdownTicks";
 import Splash from "@/components/ui/Splash";
-import NextButton from "./NextButton";
+import NextButton, { onlineOf } from "./NextButton";
 import TimerBar from "./TimerBar";
 
 /** Sounds for what just changed. Silent for the first view, so a rejoin never replays anything. */
@@ -94,7 +94,7 @@ function LieForm({ tooTrue, onSubmit }: { tooTrue: boolean; onSubmit: (text: str
   );
 }
 
-function VoteList({ view, onVote }: { view: BluffView; onVote: (option: number) => void }) {
+function VoteList({ view, playing, onVote }: { view: BluffView; playing: boolean; onVote: (option: number) => void }) {
   const t = useT();
   const voted = view.myVote !== null;
   return (
@@ -105,7 +105,7 @@ function VoteList({ view, onVote }: { view: BluffView; onVote: (option: number) 
           <li key={i} className="anim-rise" style={{ animationDelay: `${i * 60}ms` }}>
             <button
               type="button"
-              disabled={voted || option.mine}
+              disabled={!playing || voted || option.mine}
               onClick={() => onVote(i)}
               className={`flex min-h-12 w-full items-center justify-between gap-2 rounded-2xl border-[3px] px-3 py-2 text-start font-extrabold transition active:scale-[0.98] ${
                 chosen ? "border-lilac bg-lilac/25" : "border-cream/10 bg-black/25"
@@ -187,7 +187,8 @@ interface BluffProps {
 export default function Bluff({ view, players, playerId, onSubmit, onVote, onNext }: BluffProps) {
   const t = useT();
   const name = (id: string): string => (id === playerId ? t("you") : (players.find((p) => p.playerId === id)?.nickname ?? t("someone who left")));
-  const waiting = view.stage === "write" ? view.myLie === null : view.stage === "vote" && view.myVote === null;
+  const playing = view.scores.some((s) => s.playerId === playerId);
+  const waiting = !playing ? false : view.stage === "write" ? view.myLie === null : view.stage === "vote" && view.myVote === null;
 
   useGameSounds(view);
   useCountdownTicks(`${view.round}-${view.stage}`, view.msLeft, waiting);
@@ -201,7 +202,7 @@ export default function Bluff({ view, players, playerId, onSubmit, onVote, onNex
       {/* Outside the card: a card with a blur is the box that fixed children are placed in. */}
       {view.stage === "write" && <Splash key={`round-${view.round}`} text={t("Round {n}", { n: view.round })} sub={t("Write a lie")} tone="ember" />}
       {view.stage === "vote" && <Splash key={`vote-${view.round}`} text={t("Which is true?")} tone="ember" />}
-      {view.stage === "reveal" && view.truth !== null && (
+      {view.stage === "reveal" && view.truth !== null && playing && (
         <Splash
           key={`reveal-${view.round}`}
           text={gained > 0 ? t("+{n}", { n: gained }) : t("Fooled!")}
@@ -215,13 +216,14 @@ export default function Bluff({ view, players, playerId, onSubmit, onVote, onNex
           <span className="chip text-xs">
             {t("Round {n}/{total}", { n: view.round, total: view.totalRounds })}
           </span>
-          <span className="chip text-xs text-ember">⭐ {myScore}</span>
+          {playing && <span className="chip text-xs text-ember">⭐ {myScore}</span>}
         </div>
         <Prompt view={view} />
         <div className={view.stage === "reveal" && view.truth === null ? "invisible" : ""}>
           <TimerBar key={`${view.round}-${view.stage}-${view.truth}`} msLeft={view.msLeft} warn={view.stage !== "reveal"} />
         </div>
-        {view.stage === "write" &&
+        {!playing && <p className="text-center font-bold text-muted">{t("You can watch this game and play the next one.")}</p>}
+        {view.stage === "write" && playing &&
           (view.myLie === null ? (
             <LieForm key={view.round} tooTrue={view.tooTrue} onSubmit={onSubmit} />
           ) : (
@@ -229,13 +231,13 @@ export default function Bluff({ view, players, playerId, onSubmit, onVote, onNex
               {t.rich("Your lie: {lie}", { lie: <span dir="auto" className="text-lilac">{view.myLie}</span> })}
             </p>
           ))}
-        {view.stage === "vote" && <VoteList view={view} onVote={onVote} />}
+        {view.stage === "vote" && <VoteList view={view} playing={playing} onVote={onVote} />}
         {view.stage === "reveal" && <Reveal view={view} name={name} />}
-        {view.stage === "reveal" && (
+        {view.stage === "reveal" && playing && (
           <NextButton
             nextIds={view.nextIds}
             playerId={playerId}
-            total={players.filter((p) => p.connected).length}
+            total={onlineOf(view.scores, players)}
             onNext={onNext}
             className={view.truth === null ? "invisible" : ""}
           />

@@ -221,6 +221,9 @@ export const hotPotato: GameModeHandler<State, unknown> = {
 
   currentQuestion: (state) => potatoKey(state.prompts[state.index]),
 
+  // Everybody, not only the holder: the potato comes back.
+  isThinking: (state, playerId) => (state.stage === "ready" || state.stage === "hold") && state.order.includes(playerId),
+
   // The fuse stays here: no time left, no deadline, nothing it could be worked out from.
   getView(state) {
     const inPlay = state.stage === "ready" || state.stage === "hold";

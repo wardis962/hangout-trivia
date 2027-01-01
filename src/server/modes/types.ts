@@ -56,6 +56,8 @@ export interface GameModeHandler<S = unknown, A = unknown> {
   getView(state: S, playerId: string, nowMs: number): GameView;
   /** The question on screen now. Modes that have this get it remembered for everyone playing. */
   currentQuestion?(state: S): string;
+  /** Is there a question open that this player has not answered yet? Whoever leaves now could be looking it up. */
+  isThinking(state: S, playerId: string): boolean;
   /** Only for modes where players walk around in the arena. */
   readonly arena?: ArenaRules<S>;
 }

@@ -218,6 +218,10 @@ export const bluff: GameModeHandler<State, unknown> = {
 
   currentQuestion: (state) => bluffKey(state.questions[state.index]),
 
+  isThinking: (state, playerId) =>
+    state.playerIds.includes(playerId) &&
+    ((state.stage === "write" && !state.lies.has(playerId)) || (state.stage === "vote" && !state.votes.has(playerId))),
+
   getView(state, playerId, nowMs) {
     const question = state.questions[state.index];
     const open = state.stage === "reveal" || state.stage === "results";

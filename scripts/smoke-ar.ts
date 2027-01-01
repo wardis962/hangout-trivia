@@ -20,7 +20,7 @@ function check(name: string, condition: boolean, detail?: unknown): void {
   failures++;
   console.log(`  FAIL ${name}`, detail ?? "");
 }
-const player = (id: string): PlayerPublic => ({ playerId: id, nickname: id, isLeader: id === "a", ready: true, connected: true, x: 0, y: 0, equipped: DEFAULT_EQUIPPED });
+const player = (id: string): PlayerPublic => ({ playerId: id, nickname: id, isLeader: id === "a", ready: true, connected: true, attention: "here", x: 0, y: 0, equipped: DEFAULT_EQUIPPED });
 
 console.log("spelling");
 for (const [a, b] of [["مدرسة", "مدرسه"], ["أحمد", "احمد"], ["إربد", "اربد"], ["الكلب", "كلب"], ["مُدَرِّس", "مدرس"], ["مستشفى", "مستشفي"], ["٣ قطط", "3 قطط"]]) {

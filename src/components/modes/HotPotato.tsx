@@ -269,7 +269,11 @@ export default function HotPotato({ view, players, playerId, teams, onSubmit }: 
         </div>
 
         <div className="flex min-w-0 flex-col gap-2">
-          {me && <AnswerForm view={view} mine={holding} look={lookOf(playerId)} onSubmit={onSubmit} />}
+          {me ? (
+            <AnswerForm view={view} mine={holding} look={lookOf(playerId)} onSubmit={onSubmit} />
+          ) : (
+            <p className="text-center font-bold text-muted">{t("You can watch this game and play the next one.")}</p>
+          )}
           {over ? (
             <ul className="flex max-h-28 min-h-22 flex-wrap content-start justify-center gap-1.5 overflow-y-auto">
               {[...view.gained]

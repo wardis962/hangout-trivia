@@ -72,7 +72,7 @@ async function main(): Promise<void> {
 
   console.log("judging rules");
   const fixture = (id: string, isLeader: boolean): PlayerPublic =>
-    ({ playerId: id, nickname: id, isLeader, ready: true, connected: true, x: 0, y: 0, equipped: DEFAULT_EQUIPPED });
+    ({ playerId: id, nickname: id, isLeader, ready: true, connected: true, attention: "here", x: 0, y: 0, equipped: DEFAULT_EQUIPPED });
   const players = [fixture("L", true), fixture("P", false), fixture("Q", false)];
   const everyone = new Set(["L", "P", "Q"]);
   const LATE = 30_000; // past the answer timer, so a round ends even if someone has not answered

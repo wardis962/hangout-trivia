@@ -28,7 +28,7 @@ function look(state: State, id = "a"): HowMuchView {
 }
 
 const player = (id: string): PlayerPublic =>
-  ({ playerId: id, nickname: id, isLeader: id === "a", ready: true, connected: true, x: 0, y: 0, equipped: DEFAULT_EQUIPPED });
+  ({ playerId: id, nickname: id, isLeader: id === "a", ready: true, connected: true, attention: "here", x: 0, y: 0, equipped: DEFAULT_EQUIPPED });
 const start = (...ids: string[]): State => howMuch.init(ids.map(player), {}, 0);
 const say = (state: State, id: string, text: unknown, now = 1): State => howMuch.handleAction(state, id, text, now);
 const tick = (state: State, now: number, ...online: string[]): State => howMuch.tick(state, now, new Set(online), new Map());

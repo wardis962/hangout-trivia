@@ -8,7 +8,7 @@ import { useT } from "@/lib/i18n";
 import { play } from "@/lib/sound";
 import { useCountdownTicks } from "@/lib/useCountdownTicks";
 import { ItemIcon } from "@/components/lobby/WardrobeArt";
-import NextButton from "../NextButton";
+import NextButton, { onlineOf } from "../NextButton";
 import TimerBar from "../TimerBar";
 import LaunchScene, { type Jumper } from "./LaunchScene";
 
@@ -200,7 +200,7 @@ export default function ThroughTheRoof({ view, players, playerId, onSubmit, onNe
           <div className="anim-rise shrink-0" style={{ animationDelay: `${flight.endAt * 1000}ms` }}>
             {view.goldenFact && <p className="mb-2 text-center text-sm leading-snug text-balance text-cream/90">{view.goldenFact}</p>}
             {stage === "launch" && playing && (
-              <NextButton nextIds={view.nextIds} playerId={playerId} total={players.filter((p) => p.connected).length} onNext={onNext} />
+              <NextButton nextIds={view.nextIds} playerId={playerId} total={onlineOf(view.scores, players)} onNext={onNext} />
             )}
           </div>
         </div>

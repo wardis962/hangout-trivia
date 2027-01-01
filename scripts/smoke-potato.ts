@@ -32,7 +32,7 @@ function look(state: State): HotPotatoView {
 }
 
 const player = (id: string): PlayerPublic =>
-  ({ playerId: id, nickname: id, isLeader: id === "a", ready: true, connected: true, x: 0, y: 0, equipped: DEFAULT_EQUIPPED });
+  ({ playerId: id, nickname: id, isLeader: id === "a", ready: true, connected: true, attention: "here", x: 0, y: 0, equipped: DEFAULT_EQUIPPED });
 const say = (state: State, text: unknown, now = state.deadline - 1, id = state.holderId): State => hotPotato.handleAction(state, id, text, now);
 const tick = (state: State, now: number, online: readonly string[] = state.order): State => hotPotato.tick(state, now, new Set(online), new Map());
 /** A match whose fuse is already burning, with a small list. */

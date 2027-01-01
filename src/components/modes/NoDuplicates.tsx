@@ -104,7 +104,8 @@ export default function NoDuplicates({
   const mine = view.reveal.find((r) => r.playerId === playerId);
 
   useGameSounds(view, playerId);
-  useCountdownTicks(`${view.round}-${view.stage}`, view.msLeft, view.stage === "answering" && view.myAnswer === null);
+  const playing = view.scores.some((s) => s.playerId === playerId);
+  useCountdownTicks(`${view.round}-${view.stage}`, view.msLeft, view.stage === "answering" && playing && view.myAnswer === null);
 
   const myScore = view.scores.find((s) => s.playerId === playerId)?.score ?? 0;
 
@@ -120,7 +121,7 @@ export default function NoDuplicates({
         <span className="chip text-xs">
           {t("Round {n}/{total}", { n: view.round, total: view.totalRounds })}
         </span>
-        <span className="chip text-xs text-ember">⭐ {myScore}</span>
+        {playing && <span className="chip text-xs text-ember">⭐ {myScore}</span>}
       </div>
       <h2 key={view.round} className="anim-pop text-center text-2xl leading-tight font-extrabold rtl:leading-normal">
         {view.prompt}
@@ -128,7 +129,11 @@ export default function NoDuplicates({
       <TimerBar key={`${view.round}-${view.stage}`} msLeft={view.msLeft} warn={view.stage === "answering"} />
       {view.stage === "answering" ? (
         <>
-          <AnswerForm key={view.round} locked={view.myAnswer} onSubmit={onSubmit} />
+          {playing ? (
+            <AnswerForm key={view.round} locked={view.myAnswer} onSubmit={onSubmit} />
+          ) : (
+            <p className="text-center font-bold text-muted">{t("You can watch this game and play the next one.")}</p>
+          )}
           <p className="text-center text-sm font-bold text-muted">
             {t("{n}/{total} locked in", { n: view.submittedIds.length, total: view.scores.length })}
           </p>

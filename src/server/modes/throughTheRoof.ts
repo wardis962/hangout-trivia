@@ -140,6 +140,8 @@ export const throughTheRoof: GameModeHandler<State, unknown> = {
 
   currentQuestion: (state) => rareKey(state.prompts[state.index]),
 
+  isThinking: (state, playerId) => state.stage === "answer" && state.scores.has(playerId) && !state.given.has(playerId),
+
   getView(state, playerId, now) {
     const prompt = state.prompts[state.index];
     const open = state.stage !== "answer";

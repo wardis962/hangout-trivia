@@ -36,6 +36,10 @@ const ERROR_TEXT: Record<RoomError, string> = {
 const SAME_KEY: Record<string, string> = Object.fromEntries([..."ضصثقفغعهخحشسيبلاتنمئءؤرىة"].map((letter, i) => [letter, "QWERTYUIOPASDFGHJKLZXCVNM"[i]]));
 const codeFrom = (typed: string): string => typed.replace(/./g, (letter) => SAME_KEY[letter] ?? letter).replace(/[^a-z]/gi, "");
 
+/** The room in an invite link, if there is one. */
+const invitedTo = (): string => codeFrom(new URLSearchParams(window.location.search).get("join") ?? "").slice(0, ROOM_CODE_LENGTH).toUpperCase();
+const never = (): (() => void) => () => undefined;
+
 export default function HomePage() {
   const t = useT();
   const router = useRouter();
@@ -43,7 +47,9 @@ export default function HomePage() {
   const [typedNickname, setTypedNickname] = useState<string | null>(null);
   const nickname = typedNickname ?? profile?.nickname ?? "";
   const setNickname = setTypedNickname;
-  const [code, setCode] = useState("");
+  const invited = useSyncExternalStore(never, invitedTo, () => "");
+  const [typedCode, setCode] = useState<string | null>(null);
+  const code = typedCode ?? invited;
   /** In English: translated where it is shown, so it follows the language button. */
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -118,7 +124,11 @@ export default function HomePage() {
         <p className="text-lg leading-none font-extrabold tracking-wide text-cream rtl:leading-tight rtl:tracking-normal">
           {t.lang === "ar" ? <span className="text-ember">طشة</span> : <>Tasheh <span className="text-ember">trivia</span></>}
         </p>
-        <p className="mt-3 text-sm text-muted">{t("Grab your phones. One of you makes a room, everyone else joins with the code.")}</p>
+        {invited ? (
+          <p className="anim-pop mt-3 text-lg font-extrabold text-balance">{t("Your friends are waiting. Type your name and join them!")}</p>
+        ) : (
+          <p className="mt-3 text-sm text-muted">{t("Grab your phones. One of you makes a room, everyone else joins with the code.")}</p>
+        )}
       </header>
 
       <section className="card anim-rise flex flex-col gap-4 p-5" style={{ animationDelay: "250ms" }}>
@@ -135,11 +145,12 @@ export default function HomePage() {
           />
         </label>
 
-        <button className="btn btn-lg w-full" disabled={busy || !named} onClick={() => submit("create")}>
+        {/* From an invite link, joining comes first. */}
+        <button className={`btn w-full ${invited ? "btn-ghost order-3" : "btn-lg"}`} disabled={busy || !named} onClick={() => submit("create")}>
           {t("🎉 Create a room")}
         </button>
 
-        <div className="flex items-center gap-3 text-xs font-extrabold uppercase tracking-wider text-muted rtl:tracking-normal">
+        <div className={`${invited ? "hidden" : "flex"} items-center gap-3 text-xs font-extrabold uppercase tracking-wider text-muted rtl:tracking-normal`}>
           <span className="h-0.5 flex-1 rounded bg-cream/10" />
           {t("or join friends")}
           <span className="h-0.5 flex-1 rounded bg-cream/10" />
@@ -181,7 +192,7 @@ export default function HomePage() {
           </label>
           <button
             type="submit"
-            className="btn btn-team-a w-full"
+            className={`btn w-full ${invited ? "btn-lg" : "btn-team-a"}`}
             disabled={busy || !named || code.trim().length !== ROOM_CODE_LENGTH}
           >
             {t("Join room")}

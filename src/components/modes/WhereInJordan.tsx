@@ -9,7 +9,7 @@ import { useT } from "@/lib/i18n";
 import { play } from "@/lib/sound";
 import { useCountdownTicks } from "@/lib/useCountdownTicks";
 import { ItemIcon } from "@/components/lobby/WardrobeArt";
-import NextButton from "./NextButton";
+import NextButton, { onlineOf } from "./NextButton";
 import { howFar } from "./howFar";
 import TimerBar from "./TimerBar";
 
@@ -158,7 +158,7 @@ export default function WhereInJordan({ view, players, playerId, onPin, onNext }
             {answer.credit}
           </a>
           {stage === "reveal" && playing && (
-            <NextButton nextIds={view.nextIds} playerId={playerId} total={players.filter((p) => p.connected).length} onNext={onNext} className="mt-1" />
+            <NextButton nextIds={view.nextIds} playerId={playerId} total={onlineOf(view.scores, players)} onNext={onNext} className="mt-1" />
           )}
         </div>
       ) : (

@@ -190,6 +190,8 @@ export const noDuplicates: GameModeHandler<State, unknown> = {
 
   currentQuestion: (state) => openKey(state.questions[state.index]),
 
+  isThinking: (state, playerId) => state.stage === "answering" && state.playerIds.includes(playerId) && !state.answers.has(playerId),
+
   getView(state, playerId, nowMs) {
     const byGroup = acceptedGroups(state);
     const judge: JudgeEntry[] =

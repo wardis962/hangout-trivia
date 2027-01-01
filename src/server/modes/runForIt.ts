@@ -190,6 +190,8 @@ export const runForIt: GameModeHandler<State, unknown> = {
 
   currentQuestion: (state) => state.questions[state.index].key,
 
+  isThinking: (state, playerId) => (state.stage === "ready" || state.stage === "run") && (state.lives.get(playerId) ?? 0) > 0,
+
   arena: {
     canMove: (state, now) =>
       state.stage === "ready" || state.stage === "run" || (state.stage === "lock" && now < state.stageAt + GRACE_MS),

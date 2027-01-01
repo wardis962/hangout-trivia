@@ -159,4 +159,6 @@ export const whereInJordan: GameModeHandler<State, unknown> = {
   },
 
   currentQuestion: (state) => placeKey(state.places[state.index]),
+
+  isThinking: (state, playerId) => state.stage === "guess" && state.scores.has(playerId) && !state.locked.has(playerId),
 };

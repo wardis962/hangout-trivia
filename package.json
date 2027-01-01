@@ -21,6 +21,7 @@
     "smoke:roof": "tsx scripts/smoke-roof.ts",
     "smoke:board": "tsx scripts/smoke-board.ts",
     "smoke:tower": "tsx scripts/smoke-tower.ts",
+    "smoke:join": "tsx scripts/smoke-join.ts",
     "smoke:ar": "tsx scripts/smoke-ar.ts",
     "check:ar": "tsx scripts/check-ar.ts",
     "check:rare": "tsx scripts/check-rare.ts",

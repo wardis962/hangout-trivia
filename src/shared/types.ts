@@ -25,12 +25,19 @@ export const ROOM_CODE_LENGTH = 4;
 export const NICKNAME_MAX_LENGTH = 16;
 export const MAX_PLAYERS_PER_ROOM = 12;
 
+/**
+ * away: the game is not on their screen, but they are still connected.
+ * cheating: they left in the middle of a question they had not answered yet. Stays until the next question.
+ */
+export type Attention = "here" | "away" | "cheating";
+
 export interface PlayerPublic {
   playerId: string;
   nickname: string;
   isLeader: boolean;
   ready: boolean;
   connected: boolean;
+  attention: Attention;
   x: number;
   y: number;
   equipped: Equipped;
@@ -315,6 +322,8 @@ export interface ClientToServerEvents {
     ack: (result: Ack<{ code: RoomCode }>) => void,
   ) => void;
   "room:leave": () => void;
+  /** The game went off the screen (another app or tab), or came back. */
+  "player:away": (payload: { away: boolean }) => void;
   "player:ready": (payload: { ready: boolean }) => void;
   /** In the lobby, or in a mode played on foot. The server clamps to the room and limits speed. */
   "player:move": (payload: { x: number; y: number }) => void;

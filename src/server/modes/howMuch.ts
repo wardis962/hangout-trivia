@@ -148,4 +148,6 @@ export const howMuch: GameModeHandler<State, unknown> = {
   },
 
   currentQuestion: (state) => questionKey(state.questions[state.index]),
+
+  isThinking: (state, playerId) => state.stage === "guess" && state.scores.has(playerId) && !state.typed.has(playerId),
 };

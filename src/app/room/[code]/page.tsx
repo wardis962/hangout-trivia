@@ -46,8 +46,11 @@ import ModePicker from "@/components/modes/ModePicker";
 import RunForIt from "@/components/modes/RunForIt";
 import WhereInJordan from "@/components/modes/WhereInJordan";
 import UseButton from "@/components/lobby/UseButton";
-import { LeaveIcon } from "@/components/ui/icons";
+import { LeaveIcon, ShareIcon } from "@/components/ui/icons";
 import LangToggle from "@/components/ui/LangToggle";
+import AbsenceChip from "@/components/ui/AbsenceChip";
+import InvitePanel from "@/components/lobby/InvitePanel";
+import { sendAway, useAway } from "@/lib/away";
 import { setDeviceLang, setRoomLang, translate, useT } from "@/lib/i18n";
 import type { Lang } from "@/shared/lang";
 import SoundToggle from "@/components/ui/SoundToggle";
@@ -184,12 +187,15 @@ export default function RoomPage() {
   const [error, setError] = useState<RoomError | "OFFLINE" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [wardrobeOpen, setWardrobeOpen] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  useAway();
   const [zone, setZone] = useState<Zone>(null);
 
   useEffect(() => {
     if (playerId === null || nickname === null) return; // still hydrating
     if (!nickname) {
-      router.replace("/");
+      // New here, from a link: the home page asks for a name and keeps the code.
+      router.replace(`/?join=${code}`);
       return;
     }
 
@@ -199,7 +205,10 @@ export default function RoomPage() {
       setError(null);
       socket.emit("room:join", { code, playerId, nickname }, (result) => {
         if (!result.ok) setError(result.error);
-        else socket.emit("player:equip", loadProfile().equippedCosmetics);
+        else {
+          socket.emit("player:equip", loadProfile().equippedCosmetics);
+          sendAway();
+        }
       });
     };
     const onState = (state: RoomState): void => {
@@ -375,29 +384,15 @@ export default function RoomPage() {
     getSocket().emit("player:equip", equipped);
   }
 
-  /** The clipboard API only exists on https and localhost; phones on the LAN use plain http. */
-  function copyCode(text: string): void {
-    const done = (): void => setNotice(t("Code {code} copied!", { code: text }));
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text).then(done, () => setNotice(t("Room code: {code}", { code: text })));
-      return;
-    }
-    const area = document.createElement("textarea");
-    area.value = text;
-    area.setAttribute("readonly", "");
-    area.style.position = "fixed";
-    area.style.opacity = "0";
-    document.body.appendChild(area);
-    area.select();
-    const ok = document.execCommand("copy");
-    area.remove();
-    if (ok) done();
-    else setNotice(t("Room code: {code}", { code: text }));
+  function invite(): void {
+    play("tap");
+    setInviting(true);
   }
 
   function leave(): void {
-    // Leaving is for good: a running game does not let anyone back in.
-    if ((room?.phase === "MODE_ACTIVE" || room?.phase === "INTERMISSION") && !window.confirm(t("Leave this game? You can't rejoin until it ends."))) return;
+    // A match does not let anyone back in: its teams are fixed.
+    const question = room?.match ? t("Leave this game? You can't rejoin until it ends.") : t("Leave this game?");
+    if ((room?.phase === "MODE_ACTIVE" || room?.phase === "INTERMISSION") && !window.confirm(question)) return;
     getSocket().emit("room:leave");
     router.push("/");
   }
@@ -442,10 +437,10 @@ export default function RoomPage() {
         <button
           className="chip shrink-0 bg-night-2/80 text-base"
           dir="ltr"
-          onClick={() => copyCode(room.code)}
-          aria-label={t("Room code {code}. Tap to copy.", { code: room.code })}
+          onClick={invite}
+          aria-label={t("Room code {code}. Tap to invite friends.", { code: room.code })}
         >
-          <span className="text-xs text-muted">#</span>
+          <span className="text-sm text-muted"><ShareIcon /></span>
           <span className="tracking-[0.2em] text-ember">{room.code}</span>
         </button>
         {inLobby && (
@@ -453,6 +448,8 @@ export default function RoomPage() {
             ✓ {readyCount}/{guests.length}
           </span>
         )}
+        {/* In the lounge it is written next to the names. */}
+        {!inLobby && <AbsenceChip players={room.players} playerId={playerId} />}
         <span className="flex-1" />
         {inLobby && isLeader && <LangToggle small onPick={pickLang} />}
         <SoundToggle />
@@ -471,6 +468,8 @@ export default function RoomPage() {
           </button>
         )}
       </header>
+
+      {inviting && <InvitePanel code={room.code} onClose={() => setInviting(false)} />}
 
       {(notice || error === "OFFLINE") && (
         <p
@@ -643,6 +642,13 @@ export default function RoomPage() {
             <p className="anim-rise pointer-events-none absolute inset-x-0 top-16 z-10 mx-auto w-fit rounded-full bg-night-2/80 px-4 py-1.5 text-center text-sm font-bold text-cream/90">
               {isLeader ? t("Walk to the coffee table to start") : t("Walk to the coffee table to get ready")}
             </p>
+          )}
+          {inLobby && room.players.length === 1 && !zone && !wardrobeOpen && (
+            <div className="pointer-events-none absolute inset-x-0 top-28 z-10 flex justify-center">
+              <button type="button" className="btn btn-leaf anim-pop pointer-events-auto" onClick={invite}>
+                <ShareIcon /> {t("Invite friends")}
+              </button>
+            </div>
           )}
           {(inLobby || (inArena && arenaView?.stage !== "results")) && (
             <Joystick onChange={controller.setJoystick} seeThrough={inArena} />

@@ -61,6 +61,12 @@ interface Player {
   shieldUntil: number;
   /** When this player may kick the ball again. */
   kickFrom: number;
+  /** The game is not on their screen. */
+  away: boolean;
+  /** Since when they have been away from a question they had not answered. Null: nothing to suspect. */
+  peekingSince: number | null;
+  /** Caught at this question. */
+  caught: boolean;
 }
 
 interface Room {
@@ -92,6 +98,8 @@ interface Room {
 
 // Keep an all-offline room alive briefly so refreshes and app-switching don't destroy it.
 const EMPTY_ROOM_GRACE_MS = 5 * 60 * 1000;
+/** Away this long during a question looks like cheating. Less is a slip of the thumb. */
+const PEEK_MS = Number(process.env.PEEK_MS ?? 2_000);
 /** Enough for every game of a match, for someone whose phone was locked all along. */
 const MAX_PAYOUTS = 12;
 
@@ -140,6 +148,9 @@ function newPlayer(playerId: string, nickname: string, socketId: string): Player
     slapFrom: 0,
     shieldUntil: 0,
     kickFrom: 0,
+    away: false,
+    peekingSince: null,
+    caught: false,
   };
 }
 
@@ -160,6 +171,7 @@ export function toRoomState(room: Room): RoomState {
     isLeader: p.playerId === room.leaderId,
     ready: p.ready,
     connected: p.connected,
+    attention: p.caught ? "cheating" : p.away ? "away" : "here",
     x: p.x,
     y: p.y,
     equipped: p.equipped,
@@ -237,13 +249,17 @@ export function joinRoom(
     // Rejoin (refresh / reconnect): re-attach and keep ready state.
     existing.connected = true;
     existing.socketId = socketId;
+    // The phone says so again if it still is.
+    existing.away = false;
+    existing.peekingSince = null;
     cancelEmptyTimer(room);
     return { ok: true, data: { room } };
   }
 
   const nickname = normalizeNickname(nicknameRaw);
   if (!nickname) return fail("NICKNAME_INVALID");
-  if (room.phase !== "LOBBY") return fail("BAD_PHASE");
+  // Friends who come late watch the game that is on and play the next one. Only the teams of a match are fixed.
+  if (room.match && room.phase !== "PODIUM") return fail("BAD_PHASE");
   if (room.players.size >= MAX_PLAYERS_PER_ROOM) return fail("ROOM_FULL");
   room.players.set(playerId, newPlayer(playerId, nickname, socketId));
   cancelEmptyTimer(room);
@@ -273,6 +289,43 @@ export function disconnectPlayer(code: RoomCode, playerId: string, socketId: str
   player.socketId = null;
   leaveTower(room, playerId);
   return settleRoom(room);
+}
+
+/** The game went off somebody's screen, or came back. Returns the room if that changed anything. */
+export function setAway(code: RoomCode, playerId: string, socketId: string, away: unknown, now: number): Room | null {
+  const room = rooms.get(code);
+  const player = room?.players.get(playerId);
+  // An old tab of the same player does not count.
+  if (!room || !player || player.socketId !== socketId || typeof away !== "boolean" || player.away === away) return null;
+  player.away = away;
+  const mode = room.phase === "MODE_ACTIVE" && room.game ? getMode(room.game.modeId) : undefined;
+  // Alone there is nobody to cheat.
+  const suspicious = away && room.players.size > 1 && (mode?.isThinking(room.game?.state, playerId) ?? false);
+  player.peekingSince = suspicious ? now : null;
+  return room;
+}
+
+/** Catches whoever has been gone too long. Returns true if that is somebody new. */
+function catchPeekers(room: Room, now: number): boolean {
+  let found = false;
+  for (const player of room.players.values()) {
+    if (player.peekingSince === null || now - player.peekingSince < PEEK_MS) continue;
+    player.peekingSince = null;
+    if (!player.caught) found = true;
+    player.caught = true;
+  }
+  return found;
+}
+
+/** A new question, a new chance. Returns true if somebody had been caught. */
+function forgive(room: Room): boolean {
+  let found = false;
+  for (const player of room.players.values()) {
+    if (player.caught) found = true;
+    player.caught = false;
+    player.peekingSince = null;
+  }
+  return found;
 }
 
 /** Removes a player who left on purpose. Returns the room if it still exists. */
@@ -607,6 +660,7 @@ function finishGame(room: Room, now: number): void {
   const mode = room.game ? getMode(room.game.modeId) : undefined;
   if (!room.game || !mode) return;
   leaveArena(room);
+  forgive(room);
   const results = mode.getResults(room.game.state).filter((r) => room.players.has(r.playerId));
   const full = mode.fullScore(room.game.state);
   const { match } = room;
@@ -669,12 +723,13 @@ function finishMatch(room: Room, match: Match, winner: TeamId | null): void {
   room.phase = "PODIUM";
 }
 
-/** Notes a question for everyone online as soon as it is shown, so ones a match never reached stay fresh. */
-function rememberQuestion(room: Room, before: string | null, now: number): void {
-  if (!room.game) return;
+/** Notes a question for everyone online as soon as it is shown, so ones a match never reached stay fresh. True if somebody was forgiven. */
+function rememberQuestion(room: Room, before: string | null, now: number): boolean {
+  if (!room.game) return false;
   const question = getMode(room.game.modeId)?.currentQuestion?.(room.game.state);
-  if (question === undefined || question === before) return;
+  if (question === undefined || question === before) return false;
   markSeen(Array.from(room.players.values()).filter((p) => p.connected).map((p) => p.playerId), question, now);
+  return forgive(room);
 }
 
 /** Puts players where an arena mode wants them. */
@@ -702,6 +757,7 @@ export function backToLobby(code: RoomCode | null, playerId: string | null): Roo
   const { room } = result.data;
   if (room.phase === "LOBBY") return fail("BAD_PHASE");
   if (room.phase === "MODE_ACTIVE") leaveArena(room);
+  forgive(room);
   room.phase = "LOBBY";
   room.game = null;
   room.match = null;
@@ -723,15 +779,15 @@ export function playerAction(code: RoomCode, playerId: string, action: unknown, 
   return true;
 }
 
-/** Advances every running game. Returns the rooms whose state (or phase) changed. */
-export function tickGames(now: number): { code: RoomCode; phaseChanged: boolean }[] {
-  const changed: { code: RoomCode; phaseChanged: boolean }[] = [];
+/** Advances every running game. Returns the rooms where something changed: in the game, or also in the room itself. */
+export function tickGames(now: number): { code: RoomCode; roomChanged: boolean }[] {
+  const changed: { code: RoomCode; roomChanged: boolean }[] = [];
   for (const room of rooms.values()) {
     if (room.phase === "INTERMISSION" && room.match) {
       const anyoneHere = Array.from(room.players.values()).some((p) => p.connected);
       if (!anyoneHere || now < room.match.startsAt) continue;
       playNext(room, room.match, now);
-      changed.push({ code: room.code, phaseChanged: true });
+      changed.push({ code: room.code, roomChanged: true });
       continue;
     }
     if (!room.game || room.phase !== "MODE_ACTIVE") continue;
@@ -741,15 +797,19 @@ export function tickGames(now: number): { code: RoomCode; phaseChanged: boolean 
       Array.from(room.players.values()).filter((p) => p.connected).map((p) => p.playerId),
     );
     if (connected.size === 0) continue; // pause while everyone is away
+    const caught = catchPeekers(room, now);
     const next = mode.tick(room.game.state, now, connected, room.players);
-    if (next === room.game.state) continue;
+    if (next === room.game.state) {
+      if (caught) changed.push({ code: room.code, roomChanged: true });
+      continue;
+    }
     const before = mode.currentQuestion?.(room.game.state) ?? null;
     room.game.state = next;
-    rememberQuestion(room, before, now);
+    const forgiven = rememberQuestion(room, before, now);
     applyPlacements(room);
-    const phaseChanged = mode.isComplete(next);
-    if (phaseChanged) finishGame(room, now);
-    changed.push({ code: room.code, phaseChanged });
+    const over = mode.isComplete(next);
+    if (over) finishGame(room, now);
+    changed.push({ code: room.code, roomChanged: over || caught || forgiven });
   }
   return changed;
 }

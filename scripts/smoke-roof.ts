@@ -48,7 +48,7 @@ function typing(): void {
   check("a top answer needs a yes", top.kind === "maybe" && safest(top.options) === null, top);
 }
 
-const player = (id: string): PlayerPublic => ({ playerId: id, nickname: id, isLeader: id === "a", ready: true, connected: true, x: 0, y: 0, equipped: DEFAULT_EQUIPPED });
+const player = (id: string): PlayerPublic => ({ playerId: id, nickname: id, isLeader: id === "a", ready: true, connected: true, attention: "here", x: 0, y: 0, equipped: DEFAULT_EQUIPPED });
 
 function rules(): void {
   console.log("rules");

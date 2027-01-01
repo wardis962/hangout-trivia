@@ -27,6 +27,7 @@ import {
   startMode,
   tickGames,
   selectMode,
+  setAway,
   setLang,
   setReady,
   setTeam,
@@ -69,8 +70,8 @@ export function registerSocketHandlers(io: TypedServer): void {
 
   // Game clock: advances timers and pushes new views when something changed.
   setInterval(() => {
-    for (const { code, phaseChanged } of tickGames(Date.now())) {
-      if (phaseChanged) broadcast(code);
+    for (const { code, roomChanged } of tickGames(Date.now())) {
+      if (roomChanged) broadcast(code);
       sendViews(code);
     }
   }, 200).unref();
@@ -137,6 +138,12 @@ export function registerSocketHandlers(io: TypedServer): void {
     });
 
     socket.on("room:leave", () => detach());
+
+    socket.on("player:away", (payload) => {
+      const { roomCode, playerId } = socket.data;
+      if (!roomCode || !playerId) return;
+      if (setAway(roomCode, playerId, socket.id, payload?.away, Date.now())) broadcast(roomCode);
+    });
 
     socket.on("player:ready", (payload) => {
       const { roomCode, playerId } = socket.data;

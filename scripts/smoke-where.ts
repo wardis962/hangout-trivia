@@ -29,7 +29,7 @@ function look(state: State, id = "a"): WhereInJordanView {
 }
 
 const player = (id: string): PlayerPublic =>
-  ({ playerId: id, nickname: id, isLeader: id === "a", ready: true, connected: true, x: 0, y: 0, equipped: DEFAULT_EQUIPPED });
+  ({ playerId: id, nickname: id, isLeader: id === "a", ready: true, connected: true, attention: "here", x: 0, y: 0, equipped: DEFAULT_EQUIPPED });
 
 function ruleChecks(): void {
   console.log("places");

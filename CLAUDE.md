@@ -14,7 +14,7 @@ Mobile-first real-time multiplayer hangout trivia web app. Players join rooms as
 ## Commands
 - Install: `npm install`
 - Dev (Client + Socket Server): `npm run dev`
-- Game tests: `npm run smoke:game`, `smoke:potato`, `smoke:run`, `smoke:where`, `smoke:bluff`, `smoke:much`, `smoke:roof`, `smoke:ball`, `check:rare` for the answer lists, and `smoke:match` for coins, teams and the podium and `smoke:slap`, and `smoke:board` for the one-screen Team Match, and `smoke:ar` for every game in Arabic, and `smoke:tower` for the side game (each starts its own server). `check:ar` finds texts, questions and answers without Arabic
+- Game tests: `npm run smoke:game`, `smoke:potato`, `smoke:run`, `smoke:where`, `smoke:bluff`, `smoke:much`, `smoke:roof`, `smoke:ball`, `check:rare` for the answer lists, and `smoke:match` for coins, teams and the podium and `smoke:slap`, and `smoke:board` for the one-screen Team Match, and `smoke:ar` for every game in Arabic, and `smoke:tower` for the side game, and `smoke:join` for coming late and cheating (each starts its own server). `check:ar` finds texts, questions and answers without Arabic
 - Typecheck: `npm run typecheck`
 - Lint: `npm run lint`
 - Build: `npm run build`
@@ -30,9 +30,12 @@ Mobile-first real-time multiplayer hangout trivia web app. Players join rooms as
    - **Slap** (`src/shared/slap.ts`): tap a player next to you to knock them back. The server decides whether it lands and where they end up; the pushed player's own phone does the moving. Lounge only. The user turned down a fart emote.
    - **Football** (`src/shared/ball.ts`, `components/lobby/Football.tsx`): run into it to kick it. Only kicks are sent; every screen and the server roll it with the same `roll()`. It cannot go where no player can reach it. Just for fun: no goals and no coins.
    - Once players are ready, the **Room Leader / Host** advances to `MODE_SELECT`.
+   - **Invites** (`InvitePanel.tsx`, opened from the room code): WhatsApp, Telegram, copy, and the phone's own share list (https only). The link is `/room/CODE`; somebody new lands on `/?join=CODE` to type a name first.
+   - **Coming late:** friends can join in every phase. In the middle of a game they watch and play the next one, so every mode needs a screen for somebody who is not in `scores`. Only a running Team Match on phones is closed.
+   - **Offline, away, cheating** (`PlayerPublic.attention`, `src/lib/away.ts`, words in `ui/attention.ts`): phones report when the game goes off the screen. Away for 2 seconds (`PEEK_MS`) from a question they had not answered (`isThinking` of the mode) shows "Cheating? 👀" to everybody until the next question. It costs no points: it could also be a phone call. Closing or reloading the page is only offline.
 3. **Leader Mode Selection (`MODE_SELECT`) & Pluggable Mode Engine:**
    - The room leader picks the active **Game Mode** (e.g., *Seen Jeem Category Board*, *Fastest Answer / Quick Draw*, *Correct / Survival*, and future custom modes) plus mode options (Solo vs. Teams, categories).
-   - Never hardcode the server or client around a single trivia format. Implement a pluggable `GameModeHandler` interface (`init`, `handleAction`, `tick`, `isComplete`, `getResults`) registered in `src/server/modes/registry.ts` so new modes with distinct turn, timer, and scoring rules can be added later without touching the lobby, cosmetics, or room lifecycle.
+   - Never hardcode the server or client around a single trivia format. Implement a pluggable `GameModeHandler` interface (`init`, `handleAction`, `tick`, `isComplete`, `getResults`, `isThinking`) registered in `src/server/modes/registry.ts` so new modes with distinct turn, timer, and scoring rules can be added later without touching the lobby, cosmetics, or room lifecycle.
 4. **Unified Question Schema (for Trivia-based Modes):**
    - Support `type: "text" | "audio" | "palette" | "unique"` inside a single `Question` interface.
    - `unique` mode normalizes text (lowercase, trim, strip punctuation, Levenshtein `<= 1` for length `>= 5`) and awards `0` points to duplicate answers across players.

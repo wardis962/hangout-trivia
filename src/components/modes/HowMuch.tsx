@@ -9,7 +9,7 @@ import { play } from "@/lib/sound";
 import { useCountdownTicks } from "@/lib/useCountdownTicks";
 import { ItemIcon } from "@/components/lobby/WardrobeArt";
 import { CheckIcon } from "@/components/ui/icons";
-import NextButton from "./NextButton";
+import NextButton, { onlineOf } from "./NextButton";
 import TimerBar from "./TimerBar";
 
 /** Everyone looks at the guesses this long before the real number lands. Matches the drumroll. */
@@ -298,7 +298,7 @@ export default function HowMuch({ view, players, playerId, onSubmit, onNext }: H
           ))}
         </ol>
         {stage === "reveal" && playing && (
-          <NextButton nextIds={view.nextIds} playerId={playerId} total={players.filter((p) => p.connected).length} onNext={onNext} />
+          <NextButton nextIds={view.nextIds} playerId={playerId} total={onlineOf(view.scores, players)} onNext={onNext} />
         )}
       </div>
     </section>
