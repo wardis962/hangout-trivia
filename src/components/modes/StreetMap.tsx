@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AttributionControl, LngLatBounds, Map as StreetMapView, Marker, NavigationControl, setWorkerUrl, type GeoJSONSource, type LngLatBoundsLike } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { translate, useT } from "@/lib/i18n";
 import { MAPS, type MapId, type Pin } from "@/shared/whereInJordan";
-import { STREET_STYLE } from "./streetStyle";
+import { streetStyle } from "./streetStyle";
 
 // The map draws in a background thread. The bundler has to be told about that file, the library cannot find it by itself.
 setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href);
@@ -65,6 +66,7 @@ const ANSWER_ZOOM = 13;
 
 /** One live map for the whole game: making a new one every round would be slow. */
 export default function StreetMap({ mapId, round, pins, answer, onPick }: StreetMapProps) {
+  const t = useT();
   const box = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<StreetMapView | null>(null);
   const [ready, setReady] = useState(false);
@@ -75,9 +77,17 @@ export default function StreetMap({ mapId, round, pins, answer, onPick }: Street
 
   useEffect(() => {
     if (!box.current) return;
+    // Not from the hook: another language must not build a new map.
+    const t = translate();
     const view = new StreetMapView({
       container: box.current,
-      style: STREET_STYLE,
+      style: streetStyle(t),
+      locale: {
+        "Map.Title": t("Map"),
+        "Marker.Title": t("Map marker"),
+        "NavigationControl.ZoomIn": t("Zoom in"),
+        "NavigationControl.ZoomOut": t("Zoom out"),
+      },
       bounds: bounds(MAPS.jordan.view),
       attributionControl: false,
       dragRotate: false,
@@ -135,9 +145,9 @@ export default function StreetMap({ mapId, round, pins, answer, onPick }: Street
   }, [map, ready, revealed, round]);
 
   return (
-    <div className="street-map absolute inset-0 bg-[#f1efe9]">
+    <div dir="ltr" className="street-map absolute inset-0 bg-[#f1efe9]">
       <div ref={box} className="h-full w-full" />
-      {!ready && <p className="absolute inset-0 grid place-items-center font-bold text-night/70">Loading the map...</p>}
+      {!ready && <p className="absolute inset-0 grid place-items-center font-bold text-night/70"><bdi>{t("Loading the map...")}</bdi></p>}
       {map &&
         pins.map((p) => (
           <Pinned key={p.id} map={map} pin={p.pin} front={p.mine} onDrag={p.mine ? onPick : undefined}>

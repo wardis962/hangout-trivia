@@ -21,6 +21,7 @@ import {
   type TileValue,
 } from "../../shared/board";
 import { HOW_MUCH, distance, parseGuess } from "../../shared/howMuch";
+import type { Lang } from "../../shared/lang";
 import { otherTeam, type TeamId } from "../../shared/teamMatch";
 import { READ_MS, THROUGH_THE_ROOF, TIER_ORDER, flightOf } from "../../shared/throughTheRoof";
 import { ANSWER_MAX_LENGTH } from "../../shared/types";
@@ -34,11 +35,12 @@ import { matchAnswer } from "../modes/answerMatching";
 import { safest, type RareAnswer } from "../modes/answerIndex";
 import { potatoKey } from "../modes/hotPotato";
 import { questionKey } from "../modes/howMuch";
+import { choiceKey } from "../modes/runForIt";
 import { indexOf, rareKey } from "../modes/throughTheRoof";
 import { placeKey } from "../modes/whereInJordan";
 import type { Seen } from "../questionHistory";
 import { shuffled } from "../shuffle";
-import { choiceKey, choicesFor, draw, hasQuestions, listsFor, numbersFor, placesFor, raresFor } from "./draw";
+import { choicesFor, draw, hasQuestions, listsFor, numbersFor, placesFor, raresFor } from "./draw";
 
 /** Tests play everything faster with this. */
 const SPEED = Number(process.env.BD_SPEED ?? 1);
@@ -80,6 +82,8 @@ interface Base {
 interface RunRound extends Base {
   game: typeof RUN_FOR_IT;
   stage: "ready" | "answer" | "lock" | "drop" | "steal" | "reveal";
+  /** For the history. */
+  key: string;
   prompt: string;
   choices: readonly string[];
   correct: number;
@@ -165,7 +169,7 @@ export function currentQuestion({ round }: Board): string | null {
   if (!round || round.stage === "ready") return null;
   switch (round.game) {
     case RUN_FOR_IT:
-      return round.prompt;
+      return round.key;
     case WHERE_IN_JORDAN:
       return placeKey(round.place);
     case HOW_MUCH:
@@ -188,22 +192,23 @@ export function resultOf(winner: TileResult["winner"], { value, picker, helper }
   return { winner, points };
 }
 
-function startRound(game: BoardGameId, value: TileValue, picker: TeamId, helper: Helper | null, history: Seen, now: number): Round {
+function startRound(game: BoardGameId, value: TileValue, picker: TeamId, helper: Helper | null, history: Seen, now: number, lang?: Lang): Round {
   const base: Base = { value, picker, helper, team: picker, deadline: now + READY, result: null };
   switch (game) {
     case RUN_FOR_IT: {
-      const { prompt, answers } = draw(choicesFor(value), choiceKey, history);
+      const question = draw(choicesFor(value), choiceKey, history, lang);
+      const { prompt, answers } = question;
       const choices = shuffled(answers);
-      return { ...base, game, stage: "ready", prompt, choices, correct: choices.indexOf(answers[0]), chosen: null, fallen: [] };
+      return { ...base, game, stage: "ready", key: choiceKey(question), prompt, choices, correct: choices.indexOf(answers[0]), chosen: null, fallen: [] };
     }
     case WHERE_IN_JORDAN:
-      return { ...base, game, stage: "ready", place: draw(placesFor(value), placeKey, history), pins: {}, done: [] };
+      return { ...base, game, stage: "ready", place: draw(placesFor(value), placeKey, history, lang), pins: {}, done: [] };
     case HOW_MUCH:
-      return { ...base, game, stage: "ready", question: draw(numbersFor(value), questionKey, history), typed: {}, done: [] };
+      return { ...base, game, stage: "ready", question: draw(numbersFor(value), questionKey, history, lang), typed: {}, done: [] };
     case THROUGH_THE_ROOF:
-      return { ...base, game, stage: "ready", prompt: draw(raresFor(value), rareKey, history), said: {}, maybe: [], rejected: null };
+      return { ...base, game, stage: "ready", prompt: draw(raresFor(value), rareKey, history, lang), said: {}, maybe: [], rejected: null };
     case HOT_POTATO: {
-      const list = draw(listsFor(value), potatoKey, history);
+      const list = draw(listsFor(value), potatoKey, history, lang);
       return { ...base, game, stage: "ready", list, turn: 1, heat: 1, heatAt: [0, 0], used: [], rejected: null, lost: null };
     }
   }
@@ -306,7 +311,7 @@ function say(round: Round, raw: unknown, now: number): Round {
     const found = indexOf(round.prompt).find(text);
     const no = (reason: "unknown" | "taken"): RoofRound => ({ ...round, maybe: [], rejected: { text, reason, count: (round.rejected?.count ?? 0) + 1 } });
     if (found.kind === "none") {
-      noteMissed(round.prompt.prompt, text);
+      noteMissed(round.prompt.key ?? round.prompt.prompt, text);
       return no("unknown");
     }
     if (found.kind === "hit") return found.answer === taken ? no("taken") : passRoof({ ...round, said: { ...round.said, [round.team]: found.answer } }, now);
@@ -411,7 +416,7 @@ export function act(board: Board, action: Partial<Record<string, unknown>>, hist
         stage: "round",
         tile: board.tiles.indexOf(tile),
         helpers: helper ? { ...board.helpers, [board.turn]: board.helpers[board.turn].filter((h) => h !== helper) } : board.helpers,
-        round: startRound(tile.game, tile.value, board.turn, helper, history, now),
+        round: startRound(tile.game, tile.value, board.turn, helper, history, now, board.setup.lang),
         before: { ...board, before: null },
       };
     }

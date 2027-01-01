@@ -118,6 +118,67 @@ body {
     border: 2px solid rgb(255 241 220 / 0.12);
   }
 
+  /* The button in the lounge: a tag with a woven (sadu) hem, and the cup or the clothes standing out of it. */
+  .use-tag {
+    --tag: var(--color-ember);
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 4.75rem;
+    padding: 0.5rem 1.25rem 1.3rem;
+    padding-inline-start: 5.6rem;
+    color: var(--color-night);
+    background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2212%22%3E%3Cpath%20fill%3D%22%238f2233%22%20d%3D%22M0%200h24v12H0z%22%2F%3E%3Cpath%20fill%3D%22%23fff1dc%22%20d%3D%22m12%201.500%206%204.500-6%204.500L6%206zM0%201.500%206%206l-6%204.500zM24%201.500%2018%206l6%204.500z%22%2F%3E%3Cpath%20fill%3D%22%231a1216%22%20d%3D%22m12%204%202.700%202L12%208%209.300%206z%22%2F%3E%3C%2Fsvg%3E") bottom / 24px 12px repeat-x, var(--tag);
+    border: 3px solid var(--color-cream);
+    border-radius: 1.1rem;
+    box-shadow: 0 6px 0 rgb(0 0 0 / 0.55), 0 12px 22px rgb(0 0 0 / 0.35);
+    transition: transform 90ms, box-shadow 90ms;
+  }
+  .use-tag:active {
+    transform: translateY(5px);
+    box-shadow: 0 1px 0 rgb(0 0 0 / 0.55), 0 3px 8px rgb(0 0 0 / 0.35);
+  }
+  .use-tag:focus-visible {
+    outline: 4px solid rgb(255 241 220 / 0.6);
+    outline-offset: 3px;
+  }
+  .use-leaf {
+    --tag: var(--color-leaf);
+  }
+  .use-lilac {
+    --tag: var(--color-lilac);
+  }
+  .use-sky {
+    --tag: var(--color-team-a);
+  }
+  .use-plum {
+    --tag: var(--color-plum);
+    color: var(--color-cream);
+  }
+  .use-art {
+    position: absolute;
+    inset-inline-start: 0.6rem;
+    bottom: 0.45rem;
+    width: 4.5rem;
+    height: 5rem;
+    transform-origin: 50% 100%;
+    animation: use-sway 2.6s ease-in-out infinite;
+  }
+  .use-steam {
+    animation: use-steam 1.8s ease-in-out infinite;
+  }
+  @keyframes use-sway {
+    0%, 100% { transform: rotate(-4deg); }
+    50% { transform: rotate(4deg); }
+  }
+  @keyframes use-steam {
+    0%, 100% { opacity: 0.35; transform: translateY(2px); }
+    50% { opacity: 1; transform: translateY(-2px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .use-art, .use-steam { animation: none; }
+  }
+
   /* Warm panel floating over the lounge. */
   .card {
     border-radius: 1.5rem;
@@ -455,6 +516,42 @@ body {
     padding-block: 0.55rem;
   }
 }
+/* Tower, the side game. */
+.tower-count {
+  text-shadow: 0 3px 0 rgb(0 0 0 / 0.35), 0 0 32px rgb(255 190 110 / 0.35);
+  animation: tower-count 420ms cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+.tower-text {
+  text-shadow: 0 2px 10px rgb(20 10 30 / 0.85), 0 1px 2px rgb(20 10 30 / 0.7);
+}
+.tower-perfect {
+  text-shadow: 0 2px 0 rgb(60 20 10 / 0.5), 0 0 26px rgb(255 190 90 / 0.75);
+  animation: tower-perfect 950ms ease-out both;
+}
+.tower-hurry {
+  transform-origin: 0 50%;
+  animation: tower-hurry linear forwards;
+}
+[dir="rtl"] .tower-hurry {
+  transform-origin: 100% 50%;
+}
+@keyframes tower-count {
+  from { transform: scale(1.35); opacity: 0.4; }
+}
+@keyframes tower-perfect {
+  0% { transform: translateY(12px) scale(0.6); opacity: 0; }
+  22% { transform: translateY(0) scale(1.08); opacity: 1; }
+  38% { transform: scale(1); }
+  70% { opacity: 1; }
+  100% { transform: translateY(-26px); opacity: 0; }
+}
+@keyframes tower-hurry {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+@keyframes tower-show {
+  to { opacity: 1; }
+}
 /* Black bars above and below, like in a film. They leave when the lights go on. */
 .podium-bars::before,
 .podium-bars::after {
@@ -496,3 +593,15 @@ body {
     animation: podium-card-in 520ms cubic-bezier(0.2, 1.15, 0.4, 1) both;
   }
 }
+
+/* Arabic letters are joined, so any space between them tears words apart. */
+[dir="rtl"] :is(.btn, .chip, .title-pop) {
+  letter-spacing: 0;
+}
+
+/* An empty field with dir="auto" counts as English, which puts the "!" of an Arabic hint on the wrong side. */
+[dir="rtl"] input:placeholder-shown {
+  direction: rtl;
+  unicode-bidi: normal;
+}
+

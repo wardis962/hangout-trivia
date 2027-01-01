@@ -3,7 +3,9 @@
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { AdditiveBlending } from "three";
+import { useT } from "@/lib/i18n";
 import { FURNITURE, WARDROBE_ZONE } from "@/shared/lobby";
+import type { TowerView } from "@/shared/tower";
 import Label from "./Label";
 import { addFurniture } from "./room/furniture";
 import { Kit, contactShadows, glowDiscs } from "./room/kit";
@@ -11,6 +13,7 @@ import { Fire, WardrobeDoors } from "./room/moving";
 import { ReadyTray } from "./room/ReadyTray";
 import { Cat, Fish } from "./room/pets";
 import { addShell, spotOf } from "./room/shell";
+import { TowerTable } from "./room/TowerTable";
 import type { Zone } from "./useLobbyController";
 
 export interface RoomProps {
@@ -23,12 +26,16 @@ export interface RoomProps {
   total: number;
   /** Text floating above the coffee table. */
   readyLabel: string;
+  /** The side game on the low table. */
+  tower: TowerView | null;
+  colorOf: (playerId: string) => string;
   onUse: () => void;
 }
 
 const FIREPLACE = spotOf("fireplace");
 const WARDROBE = spotOf("wardrobe");
 const TABLE = spotOf("table");
+const LOW_TABLE = spotOf("coffee");
 const TV = spotOf("tv");
 const TANK = spotOf("aquarium");
 const BENCH = spotOf("bench");
@@ -63,6 +70,7 @@ const STILL = (() => {
 
 /** The cozy lounge. */
 export default function Room(stations: RoomProps) {
+  const t = useT();
   // Only still things cast shadows, so the shadow map is drawn at the start and then kept.
   const frames = useRef(0);
   useFrame(({ gl }) => {
@@ -99,8 +107,13 @@ export default function Room(stations: RoomProps) {
           onUse={stations.onUse}
         />
       </group>
+      {!stations.playing && (
+        <group position={[LOW_TABLE.x, 0, LOW_TABLE.y]}>
+          <TowerTable view={stations.tower} near={stations.zone === "tower"} colorOf={stations.colorOf} onUse={stations.onUse} />
+        </group>
+      )}
       <Label position={[WARDROBE_ZONE.x, 0.1, WARDROBE_ZONE.y]}>
-        <span className="title-pop whitespace-nowrap text-sm text-cream">{stations.playing ? "" : "Wardrobe"}</span>
+        <span className="title-pop whitespace-nowrap text-sm text-cream">{stations.playing ? "" : t("Wardrobe")}</span>
       </Label>
     </group>
   );

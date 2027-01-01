@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Preload } from "@react-three/drei";
 import type { PerspectiveCamera } from "three";
+import { useT } from "@/lib/i18n";
 import { play, playApplause, vibrate } from "@/lib/sound";
 import type { PodiumView } from "@/shared/teamMatch";
 import type { GameModeInfo } from "@/shared/types";
@@ -89,6 +90,7 @@ export default function PodiumShow({ podium: latest, modes, playerId, isLeader, 
   const cast = useMemo(() => castOf(podium), [podium]);
   const script = useMemo(() => scriptOf(cast), [cast]);
   const [calm] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const t = useT();
   const labels = useRef<HTMLDivElement>(null);
   const pitchRef = useRef(0);
 
@@ -135,12 +137,14 @@ export default function PodiumShow({ podium: latest, modes, playerId, isLeader, 
 
   const finished = beat === "card";
   const wide = beat === "wide" || finished;
-  const game = podium.modeId === null ? "Team Match" : (modes.find((m) => m.id === podium.modeId)?.name ?? "The Game");
+  const mode = modes.find((m) => m.id === podium.modeId);
+  const game = podium.modeId === null ? t("Team Match") : mode ? t(mode.name) : t("The Game");
   const skip = (): void => jumpTo(script.end);
   const scene = { cast, script, clock, calm };
 
   return (
-    <section ref={labels} className="podium relative min-h-0 flex-1 overflow-hidden bg-night">
+    // The camera leaves room for the card on the right, so the picture is the same in every language.
+    <section ref={labels} dir="ltr" className="podium relative min-h-0 flex-1 overflow-hidden bg-night">
       <Canvas dpr={[1, 2]} camera={{ fov: FOV, near: 0.5, far: 80 }}>
         <LabelLayer value={labels}>
           <CameraRig {...scene} pitchRef={pitchRef} />
@@ -166,13 +170,13 @@ export default function PodiumShow({ podium: latest, modes, playerId, isLeader, 
 
       {!finished && !isLeader && (
         <button className="absolute inset-0 z-20 flex items-end justify-center pb-[max(0.6rem,env(safe-area-inset-bottom))] text-xs font-bold text-cream/60" onClick={skip}>
-          Tap to skip
+          {t("Tap to skip")}
         </button>
       )}
       {!finished && isLeader && (
         // In a corner far from the card, so a second tap can never send everybody home.
         <button className="btn btn-ghost absolute top-2 right-3 z-20 !px-3 !py-2 text-sm" onClick={skip}>
-          Skip
+          {t("Skip")}
         </button>
       )}
       {finished && (

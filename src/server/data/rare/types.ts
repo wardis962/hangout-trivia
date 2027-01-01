@@ -8,6 +8,8 @@ import type { RareTier } from "../../../shared/throughTheRoof";
  * Answers are separated by commas, each as "Name|other spelling|short name|الاسم". Names have no commas in them.
  */
 export interface RarePrompt {
+  /** What it is remembered by, in a translation: the English prompt. */
+  key?: string;
   prompt: string;
   /** How hard it is to say something rare. Decides if it is a 200, 400 or 600 on the team board. */
   level: 1 | 2 | 3;

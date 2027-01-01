@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PlayerPublic } from "@/shared/types";
 import { TEAM_IDS, otherTeam, teamOf, type MatchView, type TeamId, type Teams } from "@/shared/teamMatch";
+import { useT } from "@/lib/i18n";
 import { play } from "@/lib/sound";
 import { Buddy, TEAM_LOOK } from "./matchArt";
 
@@ -19,10 +20,10 @@ interface TeamPickerProps {
   onStart: () => void;
 }
 
-/** Points at the team a player would move to. */
+/** Points at the team a player would move to. In Arabic team A is on the right. */
 function MoveArrow({ from }: { from: TeamId }) {
   return (
-    <svg viewBox="0 0 24 24" className={`h-5 w-5 shrink-0 ${TEAM_LOOK[otherTeam(from)].text} ${from === "B" ? "-scale-x-100" : ""}`} fill="none" stroke="currentColor" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg viewBox="0 0 24 24" className={`h-5 w-5 shrink-0 ${TEAM_LOOK[otherTeam(from)].text} ${from === "B" ? "-scale-x-100 rtl:scale-x-100" : "rtl:-scale-x-100"}`} fill="none" stroke="currentColor" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M4 12h15M13 5.500 19.500 12 13 18.500" />
     </svg>
   );
@@ -40,23 +41,26 @@ const TALL = {
 
 /** With `roomy` the name gets a line of its own, under the buddy. */
 function PlayerRow({ player, team, isMe, roomy, onMove }: { player: PlayerPublic; team: TeamId; isMe: boolean; roomy: boolean; onMove?: () => void }) {
+  const t = useT();
+  // Not `start`: the name itself may read the other way.
+  const side = t.lang === "ar" ? "text-right" : "text-left";
   const look = `relative flex h-11 w-full min-w-0 items-center gap-1.5 rounded-xl px-2 font-extrabold ${roomy ? TALL.row : ""} ${isMe ? "bg-ember text-night" : "bg-night/55 text-cream"}`;
   const body = (
     <>
       <Buddy player={player} className={`h-9 w-9 ${roomy ? TALL.buddy : ""}`} />
-      <span className={`min-w-0 flex-1 text-left leading-tight ${roomy ? TALL.name : ""} ${player.connected ? "" : "opacity-60"}`}>
-        <span dir="auto" className={`block truncate text-left ${roomy ? TALL.text : ""}`}>{player.nickname}</span>
-        {!player.connected && <span className={`block text-[0.7rem] leading-3 font-bold ${roomy ? TALL.offline : ""}`}>Offline</span>}
+      <span className={`min-w-0 flex-1 text-start leading-tight ${roomy ? TALL.name : ""} ${player.connected ? "" : "opacity-60"}`}>
+        <span dir="auto" className={`block truncate ${side} ${roomy ? TALL.text : ""}`}>{player.nickname}</span>
+        {!player.connected && <span className={`block text-[0.7rem] leading-3 font-bold ${roomy ? TALL.offline : ""}`}>{t("Offline")}</span>}
       </span>
     </>
   );
   if (!onMove) return <div className={look}>{body}</div>;
-  const arrow = <span className={`rounded-md bg-night p-0.5 ${roomy ? `${TALL.arrow} ${team === "A" ? "right-1.5" : "left-1.5"}` : ""}`}><MoveArrow from={team} /></span>;
+  const arrow = <span className={`rounded-md bg-night p-0.5 ${roomy ? `${TALL.arrow} ${team === "A" ? "end-1.5" : "start-1.5"}` : ""}`}><MoveArrow from={team} /></span>;
   return (
     <button
       type="button"
       className={`${look} shadow-[0_3px_0_rgb(0_0_0/0.4)] outline-none transition-[filter] hover:brightness-125 focus-visible:ring-4 focus-visible:ring-cream/60 active:translate-y-0.5 active:shadow-none`}
-      aria-label={`Move ${player.nickname} to ${TEAM_LOOK[otherTeam(team)].name}`}
+      aria-label={t("Move {name} to {team}", { name: player.nickname, team: t(TEAM_LOOK[otherTeam(team)].name) })}
       onClick={onMove}
     >
       {team === "B" && arrow}
@@ -81,29 +85,30 @@ function useMoveSounds(teams: Teams, playerId: string, active: boolean): void {
 }
 
 export default function TeamPicker({ match, players, playerId, isLeader, onSetTeam, onShuffle, onStart }: TeamPickerProps) {
+  const t = useT();
   const { teams } = match;
   const mine = teamOf(teams, playerId);
   // Every new state brings new teams, so a start that did not work can be tried again.
   const [startedWith, setStartedWith] = useState<Teams | null>(null);
   const empty = TEAM_IDS.find((team) => teams[team].length === 0);
-  const leaderName = players.find((p) => p.isLeader)?.nickname ?? "The leader";
+  const leaderName = players.find((p) => p.isLeader)?.nickname ?? t("The leader");
   useMoveSounds(teams, playerId, !isLeader);
 
   const note = empty
-    ? `${TEAM_LOOK[empty].name} needs at least one player.`
+    ? t("{team} needs at least one player.", { team: t(TEAM_LOOK[empty].name) })
     : teams.A.length !== teams.B.length
-      ? "Scores are averages, so uneven teams are fair."
+      ? t("Scores are averages, so uneven teams are fair.")
       : null;
 
   return (
-    <section className="anim-rise z-20 mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col gap-2 px-3 pb-[max(0.9rem,env(safe-area-inset-bottom))] lg:my-auto lg:max-h-[36rem] lg:gap-3" aria-label="Teams">
+    <section className="anim-rise z-20 mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col gap-2 px-3 pb-[max(0.9rem,env(safe-area-inset-bottom))] lg:my-auto lg:max-h-[36rem] lg:gap-3" aria-label={t("Teams")}>
       <div className="flex shrink-0 flex-col items-center gap-1 text-center [@media(max-height:480px)]:flex-row [@media(max-height:480px)]:justify-between">
         <h2 className="title-pop max-w-full text-2xl wrap-anywhere leading-tight text-ember [@media(max-height:480px)]:text-xl">
-          {isLeader ? "Make the teams" : <><bdi>{leaderName}</bdi> is making the teams</>}
+          {isLeader ? t("Make the teams") : t.rich("{name} is making the teams", { name: <bdi>{leaderName}</bdi> })}
         </h2>
         {mine && (
           <p key={mine} className={`anim-pop shrink-0 rounded-full px-3.5 py-0.5 font-extrabold ${TEAM_LOOK[mine].solid}`} aria-live="polite">
-            You are in {TEAM_LOOK[mine].name}
+            {t("You are in {team}", { team: t(TEAM_LOOK[mine].name) })}
           </p>
         )}
       </div>
@@ -112,8 +117,8 @@ export default function TeamPicker({ match, players, playerId, isLeader, onSetTe
         {TEAM_IDS.map((team) => (
           <div key={team} className={`flex min-h-0 min-w-0 flex-col gap-1.5 rounded-2xl p-1.5 ring-2 ring-inset sm:p-2.5 ${TEAM_LOOK[team].soft}`}>
             <h3 className={`flex shrink-0 items-center justify-between rounded-xl px-3 py-1 text-lg leading-tight font-extrabold ${TEAM_LOOK[team].solid}`}>
-              {TEAM_LOOK[team].name}
-              <span aria-label={`${teams[team].length} players`}>{teams[team].length}</span>
+              {t(TEAM_LOOK[team].name)}
+              <span aria-label={t("{n} players", { n: teams[team].length })}>{teams[team].length}</span>
             </h3>
             <ul className="grid min-h-0 content-start gap-1.5 overflow-y-auto pb-1 sm:grid-cols-2">
               {teams[team].map((id) => {
@@ -131,7 +136,7 @@ export default function TeamPicker({ match, players, playerId, isLeader, onSetTe
                 ) : null;
               })}
               {teams[team].length === 0 && (
-                <li className="rounded-xl border-2 border-dashed border-cream/30 px-2 py-4 text-center font-bold text-muted sm:col-span-2">Nobody yet</li>
+                <li className="rounded-xl border-2 border-dashed border-cream/30 px-2 py-4 text-center font-bold text-muted sm:col-span-2">{t("Nobody yet")}</li>
               )}
             </ul>
           </div>
@@ -139,15 +144,15 @@ export default function TeamPicker({ match, players, playerId, isLeader, onSetTe
       </div>
 
       <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
-        <p className="text-center text-sm leading-tight font-bold text-balance sm:flex-1 sm:text-left" aria-live="polite">
+        <p className="text-center text-sm leading-tight font-bold text-balance sm:flex-1 sm:text-start" aria-live="polite">
           {/* One line each, always there: the buttons must not move while someone is tapping. */}
           <span className={`block min-h-[1.25em] ${empty ? "text-ember" : "text-cream"}`}>{note}</span>
-          <span className="block text-muted">{isLeader ? "Tap a player to move them." : <>The match starts when <bdi>{leaderName}</bdi> is done.</>}</span>
+          <span className="block text-muted">{isLeader ? t("Tap a player to move them.") : t.rich("The match starts when {name} is done.", { name: <bdi>{leaderName}</bdi> })}</span>
         </p>
         {isLeader && (
           <div className="mb-1 flex gap-2.5">
             <button type="button" className="btn btn-ghost flex-1" onClick={() => { play("whoosh"); onShuffle(); }}>
-              Shuffle
+              {t("Shuffle")}
             </button>
             <button
               type="button"
@@ -155,7 +160,7 @@ export default function TeamPicker({ match, players, playerId, isLeader, onSetTe
               disabled={!!empty || startedWith === teams}
               onClick={() => { play("ready"); setStartedWith(teams); onStart(); }}
             >
-              Start match
+              {t("Start match")}
             </button>
           </div>
         )}

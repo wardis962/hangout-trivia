@@ -8,10 +8,12 @@ import type { Motion } from "@/components/lobby/characters/motion";
 import { Glow } from "@/components/lobby/characters/effects";
 import Label, { LabelLayer } from "@/components/lobby/Label";
 import { seeded } from "@/components/lobby/room/kit";
+import { useT } from "@/lib/i18n";
 import { play, vibrate } from "@/lib/sound";
 import type { Equipped } from "@/shared/cosmetics";
-import { TIERS, flightOf, floorOf, landsAt, type Flight, type RareTier } from "@/shared/throughTheRoof";
+import { AIR, TIERS, flightOf, floorOf, landsAt, type Flight, type RareTier } from "@/shared/throughTheRoof";
 import { BONK_AFTER, COLUMN, FLOOR_Y, ROW_DEPTH, SEAT_Y, SLAB, cameraOf, momentOf, seatsFor, springAt, type Moment, type Seat } from "./flight";
+import Specials, { Pigeons, WaterTanks } from "./special";
 import { BACK, FLOOR_COLORS, FRONT, SKY, TAYTA, TAYTA_BODY, buildSofa, buildTower, holeDepth } from "./tower";
 
 export interface Jumper {
@@ -38,6 +40,7 @@ interface Show {
 
 const FOV = 26;
 const PITCH = 0.1;
+const BELLY = 0.7;
 const helper = new Object3D();
 const tint = new Color();
 
@@ -70,7 +73,7 @@ function Flyer({ show, index, done }: { show: Show; index: number; done: boolean
   const group = useRef<Group>(null);
   const glow = useRef<Group>(null);
   const motion = useRef<Motion>({ moving: false, pose: "idle", offset: index * 1.37 });
-  const moment = useRef<Moment>({ y: 0, stretch: 1, turn: 0, tilt: 0, pose: "idle" });
+  const moment = useRef<Moment>({ y: 0, flip: 0, stretch: 1, turn: 0, tilt: 0, pose: "idle" });
   const { tier, equipped } = show.jumpers[index];
   useFrame(() => {
     const seat = show.seats[index];
@@ -79,10 +82,11 @@ function Flyer({ show, index, done }: { show: Show; index: number; done: boolean
     const t = show.clock();
     const m = momentOf(show.flight, tier, seat, t, index, done ? "idle" : "thinking", moment.current);
     const wide = 1 / Math.sqrt(m.stretch);
-    g.position.set(seat.x, m.y, seat.z);
+    // A cartwheel goes around the belly, but the model turns around its feet.
+    g.position.set(seat.x + Math.sin(m.flip) * BELLY, m.y + (1 - Math.cos(m.flip)) * BELLY, seat.z);
     g.scale.set(wide, m.stretch, wide);
     // Characters lean back for the lounge camera high above. Here the camera is level with them.
-    g.rotation.set(0.24, m.turn, m.tilt, "YXZ");
+    g.rotation.set(0.24, m.turn, m.tilt + m.flip, "YXZ");
     motion.current.pose = m.pose;
     if (glow.current) {
       glow.current.visible = t > landsAt(show.flight, tier) - 0.4;
@@ -320,7 +324,7 @@ function Tag({ jumper, seat, flight, crowded }: { jumper: Jumper; seat: Seat; fl
         style={{ animationDelay: `${landsAt(flight, jumper.tier) * 1000}ms` }}
       >
         {!crowded && <span dir="auto" className="text-sm wrap-anywhere">{jumper.answer || "..."}</span>}
-        <span className={crowded ? "text-sm" : "text-xs opacity-80"}>{jumper.tier ? `+${jumper.points}` : "0"}</span>
+        <span dir="ltr" className={crowded ? "text-sm" : "text-xs opacity-80"}>{jumper.tier ? `+${jumper.points}` : "0"}</span>
       </span>
     </Label>
   );
@@ -348,19 +352,21 @@ function soundsOf(flight: Flight, tiers: readonly (RareTier | null)[]): { at: nu
   if (tiers.includes(null)) cues.push({ at: first + 0.45, run: () => play("reject") });
   flight.stops.forEach(({ burstAt }, floor) => {
     if (floor === 0) return;
+    const here = tiers.some((tier) => tier !== null && floorOf(tier) === floor);
     cues.push({ at: burstAt - 0.25, run: () => play("whoosh") });
+    if (here && floor > 1) cues.push({ at: burstAt + 0.05, run: () => play(floor === 2 ? "splat" : "riser") });
     if (floor < 3) {
       cues.push({ at: burstAt, run: () => play("crumble") });
       cues.push({ at: burstAt, run: () => vibrate(40) });
     }
-    const here = tiers.some((tier) => tier !== null && floorOf(tier) === floor);
-    if (here) cues.push({ at: burstAt + 0.65, run: () => play(floor === 4 ? "fanfare" : floor === 3 ? "win" : "correct") });
+    if (here) cues.push({ at: burstAt + AIR[floor], run: () => play(floor === 4 ? "fanfare" : floor === 3 ? "win" : "correct") });
   });
   return cues;
 }
 
 /** Everyone on the springy sofa. Without `launch` they wait, and with it they all fly at once. Fills its parent. */
 export default function LaunchScene({ jumpers, launch, doneIds }: { jumpers: readonly Jumper[]; launch: boolean; doneIds?: readonly string[] }) {
+  const t = useT();
   const labels = useRef<HTMLDivElement>(null);
   const [calm] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const { seats, columns, rows, halfWidth } = useMemo(() => seatsFor(jumpers.length), [jumpers.length]);
@@ -415,6 +421,9 @@ export default function LaunchScene({ jumpers, launch, doneIds }: { jumpers: rea
           <Sofas show={show} rows={rows} width={columns * COLUMN + 0.1} />
           <Tayta key={flying ? "fly" : "wait"} show={show} x={-halfWidth + 1.1} />
           <Breaking show={show} rows={rows} columns={columns} />
+          <WaterTanks flight={flight} half={halfWidth} clock={clock} hit={flight.stops.length > 2} calm={calm} />
+          <Pigeons flight={flight} clock={clock} hit={flight.stops.length > 2} />
+          <Specials tiers={tiers} seats={seats} flight={flight} clock={clock} calm={calm} />
           {tiers.includes("golden") && <Gold show={show} />}
           {jumpers.map((j, i) => (
             <Flyer key={j.id} show={show} index={i} done={doneIds?.includes(j.id) ?? false} />
@@ -423,7 +432,7 @@ export default function LaunchScene({ jumpers, launch, doneIds }: { jumpers: rea
           <Ignition onReady={onReady} />
         </LabelLayer>
       </Canvas>
-      <span className="sr-only">{jumpers.map((j) => `${j.name}: ${j.tier ? TIERS[j.tier].place : "nothing"}`).join(". ")}</span>
+      <span className="sr-only">{jumpers.map((j) => `${j.name}: ${j.tier ? t(TIERS[j.tier].place) : t("nothing")}`).join(". ")}</span>
     </div>
   );
 }

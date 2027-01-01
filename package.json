@@ -20,7 +20,11 @@
     "smoke:much": "tsx scripts/smoke-much.ts",
     "smoke:roof": "tsx scripts/smoke-roof.ts",
     "smoke:board": "tsx scripts/smoke-board.ts",
+    "smoke:tower": "tsx scripts/smoke-tower.ts",
+    "smoke:ar": "tsx scripts/smoke-ar.ts",
+    "check:ar": "tsx scripts/check-ar.ts",
     "check:rare": "tsx scripts/check-rare.ts",
+    "check:fresh": "tsx scripts/check-fresh.ts",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "lint": "eslint ."
   },

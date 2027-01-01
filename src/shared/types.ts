@@ -4,8 +4,10 @@
 import type { RUN_FOR_IT } from "./arena";
 import type { BoardAction, BoardSetup, BoardView } from "./board";
 import type { Equipped } from "./cosmetics";
+import type { Lang } from "./lang";
 import type { Ball, Kick } from "./ball";
 import type { Slap } from "./slap";
+import type { TowerDrop, TowerView } from "./tower";
 import type { MatchView, PodiumView, TeamId } from "./teamMatch";
 import type { RareTier, THROUGH_THE_ROOF } from "./throughTheRoof";
 import type { MapId, Pin, WHERE_IN_JORDAN } from "./whereInJordan";
@@ -48,6 +50,8 @@ export interface GameModeInfo {
 
 export interface RoomState {
   code: RoomCode;
+  /** Everybody plays in the same one. The leader picks it. */
+  lang: Lang;
   phase: RoomPhase;
   leaderId: string;
   players: PlayerPublic[];
@@ -290,6 +294,8 @@ export type Ack<T> = { ok: true; data: T } | { ok: false; error: RoomError };
 export interface CreateRoomPayload {
   playerId: string;
   nickname: string;
+  /** English when it is missing. */
+  lang?: Lang;
 }
 
 export interface JoinRoomPayload {
@@ -318,6 +324,15 @@ export interface ClientToServerEvents {
   /** `soft`: it rolled against me. */
   "player:kick": (payload: { angle: number; soft: boolean }) => void;
   "ball:where": (ack: (ball: Ball) => void) => void;
+  /** Tower: sit down at the table, or get up again. Only in the lounge. */
+  "tower:join": () => void;
+  "tower:leave": () => void;
+  /** Anybody who sits there may start it. */
+  "tower:start": () => void;
+  /** False: it did not count. */
+  "tower:drop": (payload: TowerDrop, ack: (counted: boolean) => void) => void;
+  /** Any time but in the middle of a game. */
+  "leader:setLang": (payload: { lang: Lang }, ack: (result: Ack<null>) => void) => void;
   /** LOBBY -> MODE_SELECT. Leader only; all other connected players must be ready. */
   "leader:openModeSelect": (ack: (result: Ack<null>) => void) => void;
   "leader:selectMode": (
@@ -358,6 +373,8 @@ export interface ServerToClientEvents {
   "lobby:positions": (positions: PlayerPosition[]) => void;
   "lobby:slap": (slap: Slap) => void;
   "lobby:ball": (kick: Kick) => void;
+  /** Null when nobody sits there. */
+  "tower:state": (view: TowerView | null) => void;
   "board:state": (view: BoardView) => void;
 }
 

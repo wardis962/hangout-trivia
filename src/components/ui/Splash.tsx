@@ -38,7 +38,7 @@ export default function Splash({
         />
       )}
       <div className="splash-text relative text-center" style={wait}>
-        <p className={`title-pop font-display text-6xl leading-none sm:text-7xl ${TONES[tone]}`}>{text}</p>
+        <p className={`title-pop font-display text-6xl leading-none rtl:leading-tight sm:text-7xl ${TONES[tone]}`}>{text}</p>
         {sub && <p className="title-pop mt-2 text-2xl text-cream">{sub}</p>}
       </div>
     </div>

@@ -21,10 +21,13 @@ import {
 import { clampToArena } from "../shared/arena";
 import { BALL_START, KICK_COOLDOWN_MS, KICK_GRACE, KICK_REACH, kicked, roll, type Ball, type Kick } from "../shared/ball";
 import { SLAP_COOLDOWN_MS, SLAP_GRACE, SLAP_REACH, SLAP_SHIELD_MS, type Slap } from "../shared/slap";
-import { MAX_SERVER_SPEED, SPAWN_POINT, WARDROBE_ZONE, clampToRoom, inRect, moveWithCollision } from "../shared/lobby";
+import { MAX_SERVER_SPEED, SPAWN_POINT, TOWER_ZONE, WARDROBE_ZONE, clampToRoom, inRect, moveWithCollision } from "../shared/lobby";
 import { slapPush } from "./slap";
+import { letGo, sitDown, standUp, startTower, tickTower, towerView, type Tower } from "./tower";
+import type { TowerView } from "../shared/tower";
 import type { CoinBreakdown, PodiumView, TeamId, Teams } from "../shared/teamMatch";
 import { getMode, listModeInfo } from "./modes/registry";
+import { langOf, type Lang } from "../shared/lang";
 import type { GameModeHandler, ModeOptions } from "./modes/types";
 import {
   MATCH_WIN_COINS,
@@ -62,6 +65,7 @@ interface Player {
 
 interface Room {
   code: RoomCode;
+  lang: Lang;
   phase: RoomPhase;
   leaderId: string;
   players: Map<string, Player>; // insertion order = join order
@@ -79,6 +83,11 @@ interface Room {
   positionsDirty: boolean;
   /** The football as it was at `at`. Where it is now follows from that. */
   ball: Ball & { at: number };
+  /** The side game in the corner. Null when nobody sits there. */
+  tower: Tower | null;
+  towerRecord: number;
+  /** It changed since everybody last heard of it. */
+  towerDirty: boolean;
 }
 
 // Keep an all-offline room alive briefly so refreshes and app-switching don't destroy it.
@@ -157,6 +166,7 @@ export function toRoomState(room: Room): RoomState {
   }));
   return {
     code: room.code,
+    lang: room.lang,
     phase: room.phase,
     leaderId: room.leaderId,
     players,
@@ -182,12 +192,14 @@ export function createRoom(
   playerId: unknown,
   nicknameRaw: unknown,
   socketId: string,
+  lang?: unknown,
 ): Ack<{ room: Room }> {
   const nickname = normalizeNickname(nicknameRaw);
   if (!nickname) return fail("NICKNAME_INVALID");
   if (!isPlayerId(playerId)) return fail("INVALID_REQUEST");
   const room: Room = {
     code: generateCode(),
+    lang: langOf(lang),
     phase: "LOBBY",
     leaderId: playerId,
     players: new Map(),
@@ -200,6 +212,9 @@ export function createRoom(
     emptyTimer: null,
     positionsDirty: false,
     ball: { ...BALL_START, at: Date.now() },
+    tower: null,
+    towerRecord: 0,
+    towerDirty: false,
   };
   room.players.set(playerId, newPlayer(playerId, nickname, socketId));
   rooms.set(room.code, room);
@@ -256,6 +271,7 @@ export function disconnectPlayer(code: RoomCode, playerId: string, socketId: str
   if (!room || !player || player.socketId !== socketId) return room ?? null;
   player.connected = false;
   player.socketId = null;
+  leaveTower(room, playerId);
   return settleRoom(room);
 }
 
@@ -263,6 +279,7 @@ export function disconnectPlayer(code: RoomCode, playerId: string, socketId: str
 export function leaveRoom(code: RoomCode, playerId: string): Room | null {
   const room = rooms.get(code);
   if (!room) return null;
+  leaveTower(room, playerId);
   room.players.delete(playerId);
   if (room.match) room.match.teams = withTeam(room.match.teams, playerId, null);
   return settleRoom(room);
@@ -303,8 +320,19 @@ export function openModeSelect(code: RoomCode | null, playerId: string | null): 
     (p) => p.playerId === room.leaderId || !p.connected || p.ready,
   );
   if (!othersReady) return fail("PLAYERS_NOT_READY");
+  // The real game comes first.
+  setTower(room, null);
   room.phase = "MODE_SELECT";
   return { ok: true, data: { room } };
+}
+
+/** Not in the middle of a game: the question on screen would stay in the old language. */
+export function setLang(code: RoomCode | null, playerId: string | null, lang: unknown): RoomResult {
+  const result = leaderRoom(code, playerId);
+  if (!result.ok) return result;
+  if (result.data.room.phase === "MODE_ACTIVE") return fail("BAD_PHASE");
+  result.data.room.lang = langOf(lang);
+  return result;
 }
 
 export function selectMode(
@@ -326,7 +354,7 @@ export function movePlayer(code: RoomCode, playerId: string, x: unknown, y: unkn
   const player = room?.players.get(playerId);
   if (!room || !player) return;
   const arena = room.phase === "MODE_ACTIVE" && room.game ? getMode(room.game.modeId)?.arena : undefined;
-  if (arena ? !arena.canMove(room.game?.state, now) : room.phase !== "LOBBY") return;
+  if (arena ? !arena.canMove(room.game?.state, now) : room.phase !== "LOBBY" || isSeated(room, playerId)) return;
   if (typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y)) return;
 
   // Anti-teleport: cap how far a player can travel since their last accepted move.
@@ -354,6 +382,8 @@ export function slapPlayer(code: RoomCode, playerId: string, targetId: unknown, 
   const player = room?.players.get(playerId);
   const target = typeof targetId === "string" ? room?.players.get(targetId) : undefined;
   if (!room || !player || !target || target === player || !target.connected || room.phase !== "LOBBY") return null;
+  // Nobody is pulled out of their game.
+  if (isSeated(room, playerId) || isSeated(room, target.playerId)) return null;
   if (now < player.slapFrom || now < target.shieldUntil) return null;
   player.slapFrom = now + SLAP_COOLDOWN_MS;
 
@@ -370,6 +400,57 @@ export function slapPlayer(code: RoomCode, playerId: string, targetId: unknown, 
   return { ...slap, to: landing };
 }
 
+const isSeated = (room: Room, playerId: string): boolean => room.tower?.seats.some((s) => s.playerId === playerId) ?? false;
+
+/** Returns true if that changed anything. */
+function setTower(room: Room, next: Tower | null): boolean {
+  if (next === room.tower) return false;
+  room.tower = next;
+  if (next) room.towerRecord = Math.max(room.towerRecord, next.record);
+  room.towerDirty = true;
+  return true;
+}
+
+function leaveTower(room: Room, playerId: string): void {
+  if (room.tower) setTower(room, standUp(room.tower, playerId, Date.now()));
+}
+
+export type TowerMove = { kind: "join" | "leave" | "start" } | { kind: "drop"; turn: unknown; t: unknown };
+
+/** False when that is not possible right now. */
+export function playTower(code: RoomCode, playerId: string, move: TowerMove, now: number): boolean {
+  const room = rooms.get(code);
+  const player = room?.players.get(playerId);
+  if (!room || !player || room.phase !== "LOBBY") return false;
+  if (move.kind === "join") {
+    // A little further than the rug: the last steps may still be on their way.
+    const near = { ...TOWER_ZONE, halfW: TOWER_ZONE.halfW + 1, halfH: TOWER_ZONE.halfH + 1 };
+    const next = inRect(player.x, player.y, near) ? sitDown(room.tower, playerId, room.towerRecord, now) : null;
+    return next !== null && setTower(room, next);
+  }
+  if (!room.tower) return false;
+  if (move.kind === "leave") return setTower(room, standUp(room.tower, playerId, now));
+  const next = move.kind === "drop" ? letGo(room.tower, playerId, move.turn, move.t, now) : startTower(room.tower, playerId, now);
+  return next !== null && setTower(room, next);
+}
+
+export function towerOf(code: RoomCode | null, now: number): TowerView | null {
+  const tower = getRoom(code)?.tower;
+  return tower ? towerView(tower, now) : null;
+}
+
+/** Moves every tower on. Returns the rooms that have to hear about theirs. */
+export function tickTowers(now: number): RoomCode[] {
+  const out: RoomCode[] = [];
+  for (const room of rooms.values()) {
+    if (room.tower) setTower(room, tickTower(room.tower, now));
+    if (!room.towerDirty) continue;
+    room.towerDirty = false;
+    out.push(room.code);
+  }
+  return out;
+}
+
 export function whereIsBall(code: RoomCode | null, now: number): Ball | null {
   const room = getRoom(code);
   return room ? roll(room.ball, (now - room.ball.at) / 1000).ball : null;
@@ -380,7 +461,7 @@ export function kickBall(code: RoomCode, playerId: string, angle: unknown, soft:
   const room = rooms.get(code);
   const player = room?.players.get(playerId);
   const ball = whereIsBall(code, now);
-  if (!room || !player || !ball || room.phase !== "LOBBY" || typeof angle !== "number" || !Number.isFinite(angle)) return null;
+  if (!room || !player || !ball || room.phase !== "LOBBY" || isSeated(room, playerId) || typeof angle !== "number" || !Number.isFinite(angle)) return null;
   if (now < player.kickFrom || Math.hypot(ball.x - player.x, ball.y - player.y) > KICK_REACH + KICK_GRACE) return null;
   player.kickFrom = now + KICK_COOLDOWN_MS;
   const next = kicked(ball, angle, soft === true);
@@ -438,7 +519,7 @@ export function startMode(code: RoomCode | null, playerId: string | null, now: n
 function beginGame(room: Room, mode: GameModeHandler, options: ModeOptions, now: number): void {
   // In a match nobody is left out: whoever is offline for a moment still belongs to a team.
   const players = toRoomState(room).players.filter((p) => p.connected || options.teams);
-  room.game = { modeId: mode.info.id, state: mode.init(players, options, now, players.map((p) => seenBy(p.playerId))) };
+  room.game = { modeId: mode.info.id, state: mode.init(players, { ...options, lang: room.lang }, now, players.map((p) => seenBy(p.playerId))) };
   room.selectedModeId = mode.info.id;
   room.phase = "MODE_ACTIVE";
   rememberQuestion(room, null, now);

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Baloo_Bhaijaan_2 } from "next/font/google";
+import LangRoot from "@/components/ui/LangRoot";
 import "./globals.css";
 
 // Rounded and chunky for a game feel, with Arabic so every nickname gets the same look.
@@ -24,8 +25,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${game.variable} h-full antialiased`}>
-      <body className="bg-cozy flex min-h-full flex-col">{children}</body>
+    <html lang="en" suppressHydrationWarning className={`${game.variable} h-full antialiased`}>
+      <body className="bg-cozy flex min-h-full flex-col">
+        <LangRoot />
+        {children}
+      </body>
     </html>
   );
 }

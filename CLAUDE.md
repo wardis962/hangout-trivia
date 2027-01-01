@@ -14,7 +14,7 @@ Mobile-first real-time multiplayer hangout trivia web app. Players join rooms as
 ## Commands
 - Install: `npm install`
 - Dev (Client + Socket Server): `npm run dev`
-- Game tests: `npm run smoke:game`, `smoke:potato`, `smoke:run`, `smoke:where`, `smoke:bluff`, `smoke:much`, `smoke:roof`, `smoke:ball`, `check:rare` for the answer lists, and `smoke:match` for coins, teams and the podium and `smoke:slap`, and `smoke:board` for the one-screen Team Match (each starts its own server)
+- Game tests: `npm run smoke:game`, `smoke:potato`, `smoke:run`, `smoke:where`, `smoke:bluff`, `smoke:much`, `smoke:roof`, `smoke:ball`, `check:rare` for the answer lists, and `smoke:match` for coins, teams and the podium and `smoke:slap`, and `smoke:board` for the one-screen Team Match, and `smoke:ar` for every game in Arabic, and `smoke:tower` for the side game (each starts its own server). `check:ar` finds texts, questions and answers without Arabic
 - Typecheck: `npm run typecheck`
 - Lint: `npm run lint`
 - Build: `npm run build`
@@ -49,6 +49,13 @@ Mobile-first real-time multiplayer hangout trivia web app. Players join rooms as
    - The podium (`src/components/podium/`) is the only end screen. Modes do not have their own.
    - XP and levels exist in the profile but are not awarded or shown yet.
 
+## Arabic and English
+The leader picks one language for the whole room (`Room.lang`), because everyone answers the same question. Before a room, each device has its own. Rules, scores and timers are the same in both.
+- **Screens:** the English text is the key: `t("Create a room")` from `useT()` in `src/lib/i18n.ts`, Arabic in `src/i18n/ar/`. Every new text on screen needs both. `LangRoot.tsx` sets `lang` and `dir`, so use `ps-`/`pe-`/`start-`/`end-`, not left and right. No letter spacing in Arabic: it pulls the letters apart.
+- **Questions:** Arabic is laid over the English lists from `src/server/data/ar/`, with the exact English prompt as the key (places use the photo code). Changing an English prompt drops its translation until the key is changed too. `inLang.ts` puts them together. Questions that only work in English are left out of Arabic rooms on purpose. `key` keeps the question history shared between both languages.
+- **Answers:** `src/server/modes/arabic.ts` gives hamzas, ة, ى, ال and Arabic digits one form for all games. Arabic rooms still accept English answers.
+- Buttons and jokes are in Jordanian dialect, questions in simple standard Arabic. The user named شلف (Run For It!), للسطح (Through the Roof!) and عريط (Bluff).
+
 ## Game Modes
 **Built (7):** *No Duplicates* (`no-duplicates`), *Hot Potato* (`hot-potato`), *Run For It!* (`run-for-it`), *Where in Jordan?* (`where-in-jordan`), *Bluff* (`bluff`), *How Much?* (`how-much`), *Through the Roof!* (`through-the-roof`).
 *Hot Potato* replaced *30 Second Challenge*. The user does not want an Imposter mode.
@@ -56,6 +63,8 @@ Mobile-first real-time multiplayer hangout trivia web app. Players join rooms as
 Reveals are short: about 5 seconds once the answer is out, or less when everyone presses Next (`mode:next`). The user found longer ones boring.
 
 Every mode with questions uses `currentQuestion` and `freshestFirst` (`src/server/questionHistory.ts`), so players do not see the same question again until they have seen the rest. Test servers must set `HISTORY_FILE=""`, or they write into the real history.
+
+The same fact can be in two games. `src/server/data/sameTopic.ts` links such questions by their history keys: whoever has seen one has seen them all. Run `npm run check:fresh` after adding questions: it plays real matches until the first repeat, prints how many that took for each game, and lists look-alikes to read and link. Never reword an English prompt: it is the key in everybody's history, so the question would come back as a new one.
 
 *Hot Potato*: name something from a list to pass the potato on, before a hidden fuse runs out.
 - The fuse never leaves the server, not even as a hint. Lists are in `src/server/data/listPrompts.ts`. Nobody can overrule them, so only use lists that are nearly complete.
@@ -73,13 +82,20 @@ Every mode with questions uses `currentQuestion` and `freshestFirst` (`src/serve
 - `answerIndex.ts` reads the answers: plurals, spacing, Arabic, sound-alike spellings and typos. When in doubt it asks "did you mean", also for a listed name with extra words ("Burger King Jordan") and for weak sound-alikes. If nobody picks, the most common option counts, but never an ultra or golden one, so a typo never pays extra. It is separate from `answerMatching.ts` on purpose.
 - The best answers nobody gave are never shown or sent, not even at the reveal: the user wants them to stay secret. The fact about the golden answer only comes up when somebody found it.
 - No client learns a tier before the launch, and rejections only go to their owner.
-- The launch is one 3D scene (`src/components/modes/roof/`) with everyone's own character. Its timing is `flightOf` in `src/shared/throughTheRoof.ts`, which the server uses too.
+- The launch is one 3D scene (`src/components/modes/roof/`) with everyone's own character. Its timing is `flightOf` in `src/shared/throughTheRoof.ts`, which the server uses too; the longest launch has to stay under 8 seconds. Rare, ultra and golden launches have their own effects in `roof/special.tsx`. The building has water tanks and satellite dishes on its roof because the user asked for them.
 
 *Where in Jordan?*: guess where a photo was taken on a real street map of Jordan or Amman; closer is more points.
 - Map: MapLibre with OpenFreeMap tiles (free, no key, needs internet). Look and labels are in `src/components/modes/streetStyle.ts`. Never show names of shops, sights, schools or hospitals on it: they give the answers away.
 - One map stays alive for the whole match (`StreetMap.tsx`). Do not give it a key per round.
 - Pins are latitude and longitude. The map can only be moved inside `MAPS[...].limits`, and the server refuses pins outside it.
 - Places live in `src/server/data/places.ts`, photos in `public/places` under random names so links give nothing away. Only use photos with a free license (keep the credit) or the user's own, hide signs that name the city, and check positions on OpenStreetMap: photo GPS is often wrong.
+
+### Tower (side game in the lounge)
+Not a game mode: no leader, no coins, no trivia. Up to 6 players sit down at the low table in the majlis (`TOWER_ZONE`) while the room stays in `LOBBY`, and it closes when the leader opens the game picker.
+- Rules: `src/shared/tower.ts` (pure, used by the server and by the rider's phone, which shows its own drop at once and rolls back if the server says no). Turns and seats: `src/server/tower.ts`. State is `Room.tower`, sent as `tower:state`; the room's record is `Room.towerRecord`.
+- Screen: `src/components/tower/`. `timing.ts` says where everything is at any second of a stage, so a phone that was asleep catches up by itself. `TowerScene.tsx` is the tower and the characters, `Backdrop.tsx` the sky, city and clouds by height, `storey.ts` the floors, `Tower.tsx` the buttons, `useTower.ts` the connection.
+- It replaces the lounge scene while seated, so it has its own Ready button. Others see `lobby/room/TowerTable.tsx`. Seated players keep their real position in the lounge; the cushions (`TOWER_SPOTS`) are only for show.
+- The user wants it elegant, not goofy.
 
 ### Team Match (one screen, `/teams`)
 Seen Jeem style: everybody around one laptop or TV, two teams, no phones and no room. The user wants Team Match to be this. Rules in `src/server/board/` (`game.ts` is pure, `draw.ts` picks questions), types in `src/shared/board.ts`, screens in `src/components/board/`, test `npm run smoke:board` (`BD_SPEED` plays it faster).

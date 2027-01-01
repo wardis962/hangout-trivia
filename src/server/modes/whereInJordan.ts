@@ -1,5 +1,7 @@
 import { MAX_POINTS, WHERE_IN_JORDAN, isOnMap, kmBetween, pointsFor, type Pin } from "../../shared/whereInJordan";
+import type { Lang } from "../../shared/lang";
 import { PLACES, type Place } from "../data/places";
+import { inLang } from "../data/inLang";
 import { freshestFirst, type Seen } from "../questionHistory";
 import { shuffled } from "../shuffle";
 import { NEXT, allWantNext, type GameModeHandler } from "./types";
@@ -37,9 +39,9 @@ interface State {
 export const placeKey = (place: Place): string => `place:${place.photo}`;
 
 /** The two maps take turns. */
-function pickPlaces(history: readonly Seen[], rounds: number): Place[] {
+function pickPlaces(history: readonly Seen[], rounds: number, lang?: Lang): Place[] {
   const [jordan, amman] = (["jordan", "amman"] as const).map((map) =>
-    freshestFirst(shuffled(PLACES.filter((p) => p.map === map)), placeKey, history),
+    freshestFirst(shuffled(inLang(PLACES, lang).filter((p) => p.map === map)), placeKey, history),
   );
   return Array.from({ length: rounds }, (_, i) => (i % 2 === 0 ? jordan : amman)[Math.floor(i / 2)]);
 }
@@ -78,7 +80,7 @@ export const whereInJordan: GameModeHandler<State, unknown> = {
     const playerIds = players.map((p) => p.playerId);
     return {
       playerIds,
-      places: pickPlaces(history, options.short ? SHORT_ROUNDS : ROUNDS),
+      places: pickPlaces(history, options.short ? SHORT_ROUNDS : ROUNDS, options.lang),
       index: 0,
       stage: "guess",
       deadline: nowMs + GUESS_MS,

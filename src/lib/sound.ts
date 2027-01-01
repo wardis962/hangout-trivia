@@ -32,7 +32,8 @@ export type SoundName =
   | "thud"
   | "coin"
   | "slap"
-  | "kick";
+  | "kick"
+  | "place";
 
 const MUTE_KEY = "hangout-trivia:muted";
 let ctx: AudioContext | null = null;
@@ -290,6 +291,12 @@ const SOUNDS: Record<SoundName, () => void> = {
     notes([{ freq: 210, to: 75, dur: 0.12, type: "sine", gain: 0.4 }]);
     noise(0.05, 1800, 500, 0.25);
   },
+  // A heavy stone set down on another one.
+  place: () => {
+    notes([{ freq: 150, to: 58, dur: 0.2, type: "sine", gain: 0.42 }, { freq: 420, to: 210, dur: 0.07, type: "triangle", gain: 0.12 }]);
+    noise(0.09, 1400, 320, 0.22);
+    noise(0.28, 500, 140, 0.1, 0.03);
+  },
   coin: () => notes([{ freq: 1318, dur: 0.05, type: "square", gain: 0.035 }, { freq: 1976, at: 0.03, dur: 0.09, type: "square", gain: 0.035 }]),
 };
 
@@ -347,6 +354,20 @@ export function playApplause(seconds: number): () => void {
     out.gain.setTargetAtTime(0, ac.currentTime, 0.08);
     setTimeout(() => out.disconnect(), 500);
   };
+}
+
+/** A bell for every perfect floor in a row, one step higher each time. */
+export function playStep(streak: number): void {
+  if (isMuted()) return;
+  const SCALE = [0, 2, 4, 7, 9];
+  const n = Math.min(Math.max(streak, 1), 13) - 1;
+  const freq = C5 * 2 ** ((SCALE[n % 5] + Math.floor(n / 5) * 12) / 12);
+  notes([
+    { freq, dur: 0.75, type: "sine", gain: 0.22 },
+    { freq: freq * 2, dur: 0.4, type: "sine", gain: 0.08 },
+    { freq: freq * 3.01, dur: 0.16, type: "sine", gain: 0.05 },
+    { freq: freq * 1.5, at: 0.07, dur: 0.6, type: "sine", gain: 0.07 },
+  ]);
 }
 
 export function play(name: SoundName): void {

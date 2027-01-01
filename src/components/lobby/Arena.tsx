@@ -157,6 +157,7 @@ function paintZone(canvas: HTMLCanvasElement, zone: number, answer: string): voi
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.lineJoin = "round";
+  g.direction = /[\u0600-\u06ff]/.test(answer) ? "rtl" : "ltr";
   if (!answer) {
     g.fillStyle = "rgba(255,255,255,0.9)";
     g.font = `800 ${h * 0.52}px ${font}`;

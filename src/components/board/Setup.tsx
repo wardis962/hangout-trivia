@@ -4,23 +4,28 @@ import { useState } from "react";
 import { CHARACTERS } from "@/shared/cosmetics";
 import { BOARD_GAMES, GAME_NAMES, SHORT_COLUMNS, TILE_VALUES, type BoardSetup, type BoardTeam, type ByTeam } from "@/shared/board";
 import { TEAM_IDS, type TeamId } from "@/shared/teamMatch";
+import type { Lang } from "@/shared/lang";
 import { NICKNAME_MAX_LENGTH } from "@/shared/types";
+import { getLang, msg, setDeviceLang, translate, useT, type Translate } from "@/lib/i18n";
 import { play } from "@/lib/sound";
 import { ItemIcon } from "@/components/lobby/WardrobeArt";
 import { ModeIcon } from "@/components/modes/ModeArt";
+import LangToggle from "@/components/ui/LangToggle";
 import { LOOK, Mascot } from "./shared";
 
-const DEFAULTS: ByTeam<BoardTeam> = { A: { name: "Nashama", character: "mugsy" }, B: { name: "Mansaf Squad", character: "ember" } };
+const DEFAULTS: ByTeam<BoardTeam> = { A: { name: msg("Nashama"), character: "mugsy" }, B: { name: msg("Mansaf Squad"), character: "ember" } };
+const inWords = (t: Translate, team: TeamId): BoardTeam => ({ ...DEFAULTS[team], name: t(DEFAULTS[team].name) });
 const LENGTHS = [
-  { id: "short", name: "Short", detail: `${SHORT_COLUMNS} surprise games, ${SHORT_COLUMNS * TILE_VALUES.length} tiles` },
-  { id: "full", name: "Full", detail: `All ${BOARD_GAMES.length} games, ${BOARD_GAMES.length * TILE_VALUES.length} tiles` },
+  { id: "short", name: msg("Short"), detail: msg("{n} surprise games, {tiles} tiles"), games: SHORT_COLUMNS },
+  { id: "full", name: msg("Full"), detail: msg("All {n} games, {tiles} tiles"), games: BOARD_GAMES.length },
 ] as const;
 
 function TeamCard({ team, teams, owned, onChange }: { team: TeamId; teams: ByTeam<BoardTeam>; owned: readonly string[]; onChange: (next: BoardTeam) => void }) {
+  const t = useT();
   const look = LOOK[team];
   const mine = teams[team];
   return (
-    <section className={`card flex flex-col items-center gap-3 !border-[3px] p-4 ${look.border}`} aria-label={`Team ${team}`}>
+    <section className={`card flex flex-col items-center gap-3 !border-[3px] p-4 ${look.border}`} aria-label={t("Team {team}", { team })}>
       <div key={mine.character} className="anim-pop">
         <Mascot team={team} teams={teams} className="h-32 w-32 [@media(max-height:480px)]:h-16 [@media(max-height:480px)]:w-16" />
       </div>
@@ -30,20 +35,20 @@ function TeamCard({ team, teams, owned, onChange }: { team: TeamId; teams: ByTea
         maxLength={NICKNAME_MAX_LENGTH}
         onChange={(e) => onChange({ ...mine, name: e.target.value })}
         onFocus={(e) => e.target.select()}
-        aria-label={`Name of team ${team}`}
-        placeholder="Team name"
+        aria-label={t("Name of team {team}", { team })}
+        placeholder={t("Team name")}
         autoComplete="off"
         spellCheck={false}
         dir="auto"
       />
-      <div className="flex flex-wrap justify-center gap-2" role="group" aria-label="Mascot">
+      <div className="flex flex-wrap justify-center gap-2" role="group" aria-label={t("Mascot")}>
         {CHARACTERS.filter((c) => owned.includes(c.id)).map((c) => (
           <button
             key={c.id}
             type="button"
             aria-pressed={mine.character === c.id}
-            aria-label={c.name}
-            title={c.name}
+            aria-label={t(c.name)}
+            title={t(c.name)}
             className={`rounded-2xl border-[3px] p-1.5 outline-none focus-visible:ring-4 focus-visible:ring-cream/60 ${mine.character === c.id ? `${look.border} ${look.soft}` : "border-transparent bg-black/25 opacity-70 hover:opacity-100"}`}
             onClick={() => { play("boing"); onChange({ ...mine, character: c.id }); }}
           >
@@ -66,10 +71,19 @@ export default function Setup({ playerId, owned, before, onStart, onHome, error 
   onHome: () => void;
   error: string | null;
 }) {
-  const [teams, setTeams] = useState(before ?? DEFAULTS);
+  const t = useT();
+  const [teams, setTeams] = useState<ByTeam<BoardTeam>>(before ?? { A: inWords(t, "A"), B: inWords(t, "B") });
   const [length, setLength] = useState<BoardSetup["length"]>("full");
-  const ready = TEAM_IDS.every((t) => teams[t].name.trim() !== "");
+  const ready = TEAM_IDS.every((id) => teams[id].name.trim() !== "");
   const set = (team: TeamId) => (next: BoardTeam) => setTeams((now) => ({ ...now, [team]: next }));
+
+  function pickLang(lang: Lang): void {
+    setDeviceLang(lang);
+    // Names that nobody changed go along.
+    const next = translate();
+    const renamed = (team: TeamId, now: BoardTeam): BoardTeam => (now.name === inWords(t, team).name ? { ...now, name: inWords(next, team).name } : now);
+    setTeams((now) => ({ A: renamed("A", now.A), B: renamed("B", now.B) }));
+  }
 
   return (
     <form
@@ -78,16 +92,19 @@ export default function Setup({ playerId, owned, before, onStart, onHome, error 
         e.preventDefault();
         if (!ready) return;
         play("fanfare");
-        onStart({ playerId, teams, length });
+        onStart({ playerId, teams, length, lang: getLang() });
       }}
     >
-      <header className="text-center">
-        <h1 className="title-pop text-5xl leading-none text-ember">Team Match</h1>
-        <p className="mt-1 text-lg font-bold text-cream/85">One screen, two teams. Pick a tile, win the points, talk a lot of trash.</p>
+      <header className="relative text-center">
+        <div className="absolute end-0 top-0 portrait:static portrait:mb-2">
+          <LangToggle onPick={pickLang} />
+        </div>
+        <h1 className="title-pop text-5xl leading-none text-ember rtl:leading-tight">{t("Team Match")}</h1>
+        <p className="mt-1 text-lg font-bold text-cream/85">{t("One screen, two teams. Pick a tile, win the points, talk a lot of trash.")}</p>
       </header>
       <div className="grid items-stretch gap-4 landscape:grid-cols-[1fr_auto_1fr]">
         <TeamCard team="A" teams={teams} owned={owned} onChange={set("A")} />
-        <p className="title-pop self-center text-center text-5xl text-cream" aria-hidden>VS</p>
+        <p className="title-pop self-center text-center text-5xl text-cream" aria-hidden>{t("VS")}</p>
         <TeamCard team="B" teams={teams} owned={owned} onChange={set("B")} />
       </div>
       <div className="flex flex-wrap items-stretch justify-center gap-3">
@@ -99,19 +116,19 @@ export default function Setup({ playerId, owned, before, onStart, onHome, error 
             className={`rounded-2xl border-[3px] px-5 py-2 text-start outline-none focus-visible:ring-4 focus-visible:ring-cream/60 ${length === l.id ? "border-ember bg-plum" : "border-transparent bg-night-2/90 text-muted hover:bg-plum"}`}
             onClick={() => { play("tap"); setLength(l.id); }}
           >
-            <strong className="block text-xl leading-tight font-extrabold">{l.name}</strong>
-            <span className="text-sm font-bold">{l.detail}</span>
+            <strong className="block text-xl leading-tight font-extrabold rtl:leading-normal">{t(l.name)}</strong>
+            <span className="text-sm font-bold">{t(l.detail, { n: l.games, tiles: l.games * TILE_VALUES.length })}</span>
           </button>
         ))}
         <span className="flex items-center gap-1 px-2" aria-hidden>
           {BOARD_GAMES.map((id) => <ModeIcon key={id} modeId={id} className="h-10 w-10" />)}
-          <span className="sr-only">{BOARD_GAMES.map((id) => GAME_NAMES[id]).join(", ")}</span>
+          <span className="sr-only">{BOARD_GAMES.map((id) => t(GAME_NAMES[id])).join(t(", "))}</span>
         </span>
       </div>
       {error && <p className="anim-shake mx-auto rounded-xl bg-rug/20 px-4 py-2 font-bold text-rug" role="alert">{error}</p>}
       <div className="flex gap-3">
-        <button type="button" className="btn btn-ghost" onClick={onHome}>Home</button>
-        <button className="btn btn-lg flex-1" disabled={!ready}>Start the game</button>
+        <button type="button" className="btn btn-ghost" onClick={onHome}>{t("Home")}</button>
+        <button className="btn btn-lg flex-1" disabled={!ready}>{t("Start the game")}</button>
       </div>
     </form>
   );

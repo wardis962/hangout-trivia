@@ -11,32 +11,40 @@ import {
   saveProfile,
   subscribeProfile,
 } from "@/lib/profile";
+import { getLang, msg, setDeviceLang, useT } from "@/lib/i18n";
 import { armSound, play } from "@/lib/sound";
 import Logo from "@/components/ui/Logo";
+import LangToggle from "@/components/ui/LangToggle";
 import SoundToggle from "@/components/ui/SoundToggle";
 import { TeamMatchArt } from "@/components/match/matchArt";
 import { NICKNAME_MAX_LENGTH, ROOM_CODE_LENGTH, type RoomError } from "@/shared/types";
 
 const ERROR_TEXT: Record<RoomError, string> = {
-  ROOM_NOT_FOUND: "No room with that code.",
-  ROOM_FULL: "That room is full.",
-  NICKNAME_INVALID: "Pick a nickname (1-16 characters).",
-  INVALID_REQUEST: "Something went wrong. Try again.",
-  NOT_IN_ROOM: "You are not in a room.",
-  NOT_LEADER: "Only the room leader can do that.",
-  BAD_PHASE: "That room already started.",
-  PLAYERS_NOT_READY: "Everyone needs to be ready.",
-  UNKNOWN_MODE: "Unknown game mode.",
-  TEAM_EMPTY: "Both teams need at least one player.",
+  ROOM_NOT_FOUND: msg("No room with that code."),
+  ROOM_FULL: msg("That room is full."),
+  NICKNAME_INVALID: msg("Pick a nickname (1-16 characters)."),
+  INVALID_REQUEST: msg("Something went wrong. Try again."),
+  NOT_IN_ROOM: msg("You are not in a room."),
+  NOT_LEADER: msg("Only the room leader can do that."),
+  BAD_PHASE: msg("That room already started."),
+  PLAYERS_NOT_READY: msg("Everyone needs to be ready."),
+  UNKNOWN_MODE: msg("Unknown game mode."),
+  TEAM_EMPTY: msg("Both teams need at least one player."),
 };
 
+/** The letters on the same keys, for whoever forgot to switch their Arabic keyboard. */
+const SAME_KEY: Record<string, string> = Object.fromEntries([..."ضصثقفغعهخحشسيبلاتنمئءؤرىة"].map((letter, i) => [letter, "QWERTYUIOPASDFGHJKLZXCVNM"[i]]));
+const codeFrom = (typed: string): string => typed.replace(/./g, (letter) => SAME_KEY[letter] ?? letter).replace(/[^a-z]/gi, "");
+
 export default function HomePage() {
+  const t = useT();
   const router = useRouter();
   const profile = useSyncExternalStore(subscribeProfile, getProfileSnapshot, getServerProfileSnapshot);
   const [typedNickname, setTypedNickname] = useState<string | null>(null);
   const nickname = typedNickname ?? profile?.nickname ?? "";
   const setNickname = setTypedNickname;
   const [code, setCode] = useState("");
+  /** In English: translated where it is shown, so it follows the language button. */
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -62,7 +70,7 @@ export default function HomePage() {
         }
       };
       if (kind === "create") {
-        socket.emit("room:create", { playerId: me.playerId, nickname: me.nickname }, done);
+        socket.emit("room:create", { playerId: me.playerId, nickname: me.nickname, lang: getLang() }, done);
       } else {
         socket.emit(
           "room:join",
@@ -85,7 +93,7 @@ export default function HomePage() {
         socket.disconnect();
         setBusy(false);
         play("reject");
-        setError("Can't reach the game server.");
+        setError(msg("Can't reach the game server."));
       };
       socket.once("connect", onConnect);
       socket.once("connect_error", onError);
@@ -98,7 +106,8 @@ export default function HomePage() {
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-1 flex-col gap-5 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        <LangToggle onPick={setDeviceLang} />
         <SoundToggle />
       </div>
 
@@ -106,31 +115,33 @@ export default function HomePage() {
         <h1 className="anim-pop w-full max-w-[19rem]">
           <Logo className="h-auto w-full" />
         </h1>
-        <p className="text-lg leading-none font-extrabold tracking-wide text-cream">Tasheh <span className="text-ember">trivia</span></p>
-        <p className="mt-3 text-sm text-muted">Grab your phones. One of you makes a room, everyone else joins with the code.</p>
+        <p className="text-lg leading-none font-extrabold tracking-wide text-cream rtl:leading-tight rtl:tracking-normal">
+          {t.lang === "ar" ? <span className="text-ember">طشة</span> : <>Tasheh <span className="text-ember">trivia</span></>}
+        </p>
+        <p className="mt-3 text-sm text-muted">{t("Grab your phones. One of you makes a room, everyone else joins with the code.")}</p>
       </header>
 
       <section className="card anim-rise flex flex-col gap-4 p-5" style={{ animationDelay: "250ms" }}>
         <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-extrabold uppercase tracking-wider text-muted">Your name</span>
+          <span className="text-sm font-extrabold uppercase tracking-wider text-muted rtl:tracking-normal">{t("Your name")}</span>
           <input
             className="field text-center text-xl"
             value={nickname}
             maxLength={NICKNAME_MAX_LENGTH}
             onChange={(e) => setNickname(e.target.value)}
-            placeholder="e.g. Sara"
+            placeholder={t("e.g. Sara")}
             autoComplete="off"
             dir="auto"
           />
         </label>
 
         <button className="btn btn-lg w-full" disabled={busy || !named} onClick={() => submit("create")}>
-          🎉 Create a room
+          {t("🎉 Create a room")}
         </button>
 
-        <div className="flex items-center gap-3 text-xs font-extrabold uppercase tracking-wider text-muted">
+        <div className="flex items-center gap-3 text-xs font-extrabold uppercase tracking-wider text-muted rtl:tracking-normal">
           <span className="h-0.5 flex-1 rounded bg-cream/10" />
-          or join friends
+          {t("or join friends")}
           <span className="h-0.5 flex-1 rounded bg-cream/10" />
         </div>
 
@@ -141,9 +152,9 @@ export default function HomePage() {
             if (named && code.trim().length === ROOM_CODE_LENGTH) submit("join");
           }}
         >
-          {/* One real input under four letter tiles. */}
-          <label className="relative block">
-            <span className="sr-only">Room code</span>
+          {/* One real input under four letter tiles. Codes are always English letters. */}
+          <label className="relative block" dir="ltr">
+            <span className="sr-only">{t("Room code")}</span>
             <span className="pointer-events-none flex justify-center gap-2" aria-hidden>
               {tiles.map((letter, i) => (
                 <span
@@ -160,7 +171,7 @@ export default function HomePage() {
               className="absolute inset-0 h-full w-full cursor-text opacity-0"
               value={code}
               maxLength={ROOM_CODE_LENGTH}
-              onChange={(e) => setCode(e.target.value.replace(/[^a-z]/gi, ""))}
+              onChange={(e) => setCode(codeFrom(e.target.value))}
               autoCapitalize="characters"
               autoComplete="off"
               autoCorrect="off"
@@ -173,13 +184,13 @@ export default function HomePage() {
             className="btn btn-team-a w-full"
             disabled={busy || !named || code.trim().length !== ROOM_CODE_LENGTH}
           >
-            Join room
+            {t("Join room")}
           </button>
         </form>
 
         {error && (
           <p key={error} className="anim-shake rounded-xl bg-rug/20 px-3 py-2 text-center text-sm font-bold text-rug">
-            {error}
+            {t(error)}
           </p>
         )}
       </section>
@@ -190,10 +201,13 @@ export default function HomePage() {
         className="group anim-rise relative block h-24 shrink-0 overflow-hidden rounded-2xl border-[3px] border-cream bg-team-a text-night shadow-[0_5px_0_rgb(0_0_0/0.55)] outline-none transition-transform focus-visible:ring-4 focus-visible:ring-cream/60 active:translate-y-1 active:shadow-none"
         style={{ animationDelay: "350ms" }}
       >
-        <TeamMatchArt className="absolute inset-0 h-full w-full transition-transform duration-200 group-hover:scale-105" />
-        <span className="relative flex h-full w-[60%] flex-col justify-center pl-4">
-          <strong className="text-2xl leading-none font-extrabold">Team Match</strong>
-          <span className="mt-1 text-sm leading-tight font-bold">One screen, two teams. Best on a laptop or TV.</span>
+        {/* The words are on the other side in Arabic, so the drawing is too. */}
+        <span className="absolute inset-0 rtl:-scale-x-100">
+          <TeamMatchArt className="absolute inset-0 h-full w-full transition-transform duration-200 group-hover:scale-105" />
+        </span>
+        <span className="relative flex h-full w-[48%] flex-col justify-center ps-4">
+          <strong className="text-2xl leading-none font-extrabold rtl:leading-tight">{t("Team Match")}</strong>
+          <span className="mt-1 text-xs leading-tight font-bold">{t("One screen, two teams. Best on a laptop or TV.")}</span>
         </span>
       </Link>
     </main>

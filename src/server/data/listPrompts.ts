@@ -2,7 +2,11 @@
 // Nobody can overrule this mode's checks, so only use categories whose list is (nearly) complete.
 // Each answer is "Canonical|alias|alias". Entries are separated by commas.
 
+import { moreLists } from "./moreLists";
+
 export interface ListPrompt {
+  /** What it is remembered by, in a translation: the English prompt. */
+  key?: string;
   prompt: string;
   answers: readonly string[];
 }
@@ -63,6 +67,14 @@ const OCEANIA = list(
 );
 
 const COUNTRIES = union(AFRICA, EUROPE, ASIA, AMERICAS, OCEANIA);
+
+/** These countries, with all the names they go by. */
+const countries = (text: string): string[] =>
+  list(text).map((name) => {
+    const entry = COUNTRIES.find((c) => c.split("|")[0] === name);
+    if (!entry) throw new Error(`No such country: ${name}`);
+    return entry;
+  });
 
 export const PROMPTS: readonly ListPrompt[] = [
   { prompt: "Name a country", answers: COUNTRIES },
@@ -183,4 +195,5 @@ export const PROMPTS: readonly ListPrompt[] = [
       "Algeria, Angola, Argentina, Australia, Austria, Belgium, Bolivia, Bosnia and Herzegovina|Bosnia, Brazil, Bulgaria, Cameroon, Canada, Cape Verde|Cabo Verde, Chile, China, Colombia, Costa Rica, Croatia, Cuba, Curacao, Czech Republic|Czechia, Czechoslovakia, Democratic Republic of the Congo|Democratic Republic of Congo|DR Congo|DRC|Congo|Zaire, Denmark, East Germany, Ecuador, Egypt, El Salvador|Salvador, England, France, Germany|West Germany, Ghana, Greece, Haiti, Honduras, Hungary, Iceland, Indonesia|Dutch East Indies, Iran, Iraq, Ireland|Republic of Ireland, Israel, Italy, Ivory Coast|Cote d'Ivoire, Jamaica, Japan, Jordan, Kuwait, Mexico, Morocco, Netherlands|Holland, New Zealand, Nigeria, North Korea, Northern Ireland, Norway, Panama, Paraguay, Peru, Poland, Portugal, Qatar, Romania, Russia|Soviet Union|USSR, Saudi Arabia|Saudi|KSA, Scotland, Senegal, Serbia|Serbia and Montenegro, Slovakia, Slovenia, South Africa, South Korea|Korea, Spain, Sweden, Switzerland, Togo, Trinidad and Tobago|Trinidad, Tunisia, Turkey|Turkiye, Ukraine, United Arab Emirates|UAE|U.A.E.|Emirates, United States|USA|US|U.S.A.|U.S.|America|United States of America, Uruguay, Uzbekistan, Wales, Yugoslavia",
     ),
   },
+  ...moreLists({ list, things, towns, countries }),
 ];

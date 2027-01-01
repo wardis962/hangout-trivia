@@ -1,11 +1,16 @@
 // A clean street map in the style of the big map apps, drawn from OpenStreetMap data served by OpenFreeMap (free, no key).
 // Shops, sights, schools and airports have no names on purpose: those would give the answers away.
 import type { ExpressionSpecification, FilterSpecification, GeoJSONSourceSpecification, LayerSpecification, StyleSpecification } from "maplibre-gl";
+import { msg, type Translate } from "@/lib/i18n";
+import type { Lang } from "@/shared/lang";
 import { JORDAN_BORDER } from "./jordanMaps";
 
 const TILES = "https://tiles.openfreemap.org";
-/** English where the map has it, Arabic otherwise. */
-const NAME: ExpressionSpecification = ["coalesce", ["get", "name:en"], ["get", "name_en"], ["get", "name:latin"], ["get", "name"], ""];
+/** In the language of the players where the map has it, in the other one otherwise. */
+const NAMES: Record<Lang, ExpressionSpecification> = {
+  en: ["coalesce", ["get", "name:en"], ["get", "name_en"], ["get", "name:latin"], ["get", "name"], ""],
+  ar: ["coalesce", ["get", "name:ar"], ["get", "name"], ["get", "name:nonlatin"], ["get", "name:en"], ""],
+};
 
 const width = (...stops: number[]): ExpressionSpecification => ["interpolate", ["exponential", 1.4], ["zoom"], ...stops];
 const isClass = (...names: string[]): FilterSpecification => ["match", ["get", "class"], names, true, false];
@@ -33,48 +38,48 @@ const IN_JORDAN: ExpressionSpecification = ["within", { type: "Polygon", coordin
 
 /** The map data names only Amman when the whole country is in view, so these help you find your way. */
 const CITIES: [string, number, number][] = [
-  ["Irbid", 35.85, 32.556],
-  ["Azraq", 36.82, 31.84],
-  ["Karak", 35.704, 31.182],
-  ["Ma'an", 35.734, 30.196],
-  ["Aqaba", 35.006, 29.532],
+  [msg("Irbid"), 35.85, 32.556],
+  [msg("Azraq"), 36.82, 31.84],
+  [msg("Karak"), 35.704, 31.182],
+  [msg("Ma'an"), 35.734, 30.196],
+  [msg("Aqaba"), 35.006, 29.532],
 ];
 
 /** The parts of Amman people talk about. The map data would show official district names here instead. */
 const AREAS: [string, number, number][] = [
-  ["Downtown", 35.934, 31.951],
-  ["Jabal Amman", 35.918, 31.95],
-  ["Weibdeh", 35.922, 31.958],
-  ["Abdali", 35.907, 31.964],
-  ["Abdoun", 35.889, 31.947],
-  ["Sweifieh", 35.864, 31.958],
-  ["Deir Ghbar", 35.861, 31.94],
-  ["Shmeisani", 35.896, 31.971],
-  ["Rabieh", 35.879, 31.973],
-  ["Khalda", 35.831, 31.995],
-  ["Tla' Al-Ali", 35.864, 31.997],
-  ["Sports City", 35.902, 31.985],
-  ["Tabarbour", 35.947, 32.003],
-  ["Marka", 35.985, 31.981],
-  ["Ashrafieh", 35.938, 31.94],
-  ["Wehdat", 35.939, 31.929],
+  [msg("Downtown"), 35.934, 31.951],
+  [msg("Jabal Amman"), 35.918, 31.95],
+  [msg("Weibdeh"), 35.922, 31.958],
+  [msg("Abdali"), 35.907, 31.964],
+  [msg("Abdoun"), 35.889, 31.947],
+  [msg("Sweifieh"), 35.864, 31.958],
+  [msg("Deir Ghbar"), 35.861, 31.94],
+  [msg("Shmeisani"), 35.896, 31.971],
+  [msg("Rabieh"), 35.879, 31.973],
+  [msg("Khalda"), 35.831, 31.995],
+  [msg("Tla' Al-Ali"), 35.864, 31.997],
+  [msg("Sports City"), 35.902, 31.985],
+  [msg("Tabarbour"), 35.947, 32.003],
+  [msg("Marka"), 35.985, 31.981],
+  [msg("Ashrafieh"), 35.938, 31.94],
+  [msg("Wehdat"), 35.939, 31.929],
 ];
 
-const named = (spots: [string, number, number][]): GeoJSONSourceSpecification => ({
+const named = (t: Translate, spots: [string, number, number][]): GeoJSONSourceSpecification => ({
   type: "geojson",
-  data: { type: "FeatureCollection", features: spots.map(([name, lon, lat]) => ({ type: "Feature", properties: { name }, geometry: { type: "Point", coordinates: [lon, lat] } })) },
+  data: { type: "FeatureCollection", features: spots.map(([name, lon, lat]) => ({ type: "Feature", properties: { name: t(name) }, geometry: { type: "Point", coordinates: [lon, lat] } })) },
 });
 
-function placeName(id: string, classes: string[], minzoom: number, size: number[], color: string, bold: boolean): LayerSpecification {
+function placeName(name: ExpressionSpecification, id: string, classes: string[], minzoom: number, size: number[], color: string, bold: boolean): LayerSpecification {
   return {
     id,
     type: "symbol",
     source: "map",
     "source-layer": "place",
     minzoom,
-    filter: ["all", isClass(...classes), IN_JORDAN, ["!", ["in", "منطقة", ["to-string", NAME]]]] as FilterSpecification,
+    filter: ["all", isClass(...classes), IN_JORDAN, ["!", ["in", "منطقة", ["to-string", name]]]] as FilterSpecification,
     layout: {
-      "text-field": NAME,
+      "text-field": name,
       "text-font": [bold ? "Noto Sans Bold" : "Noto Sans Regular"],
       "text-size": ["interpolate", ["linear"], ["zoom"], ...size],
       "text-max-width": 8,
@@ -85,7 +90,7 @@ function placeName(id: string, classes: string[], minzoom: number, size: number[
   };
 }
 
-function streetName(id: string, classes: string[], minzoom: number): LayerSpecification {
+function streetName(name: ExpressionSpecification, id: string, classes: string[], minzoom: number): LayerSpecification {
   return {
     id,
     type: "symbol",
@@ -93,21 +98,21 @@ function streetName(id: string, classes: string[], minzoom: number): LayerSpecif
     "source-layer": "transportation_name",
     minzoom,
     filter: isClass(...classes),
-    layout: { "symbol-placement": "line", "text-field": NAME, "text-font": ["Noto Sans Regular"], "text-size": ["interpolate", ["linear"], ["zoom"], 12, 11, 17, 15], "symbol-spacing": 260 },
+    layout: { "symbol-placement": "line", "text-field": name, "text-font": ["Noto Sans Regular"], "text-size": ["interpolate", ["linear"], ["zoom"], 12, 11, 17, 15], "symbol-spacing": 260 },
     paint: { "text-color": "#4c5566", "text-halo-color": "#ffffff", "text-halo-width": 1.5 },
   };
 }
 
 const EVERYWHERE: [number, number][] = [[-20, 0], [80, 0], [80, 60], [-20, 60], [-20, 0]];
 
-export const STREET_STYLE: StyleSpecification = {
+export const streetStyle = (t: Translate): StyleSpecification => ({
   version: 8,
   glyphs: `${TILES}/fonts/{fontstack}/{range}.pbf`,
   sources: {
     map: { type: "vector", url: `${TILES}/planet` },
     abroad: { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [EVERYWHERE, JORDAN_BORDER] } } },
-    cities: named(CITIES),
-    areas: named(AREAS),
+    cities: named(t, CITIES),
+    areas: named(t, AREAS),
     lines: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
   },
   layers: [
@@ -126,15 +131,15 @@ export const STREET_STYLE: StyleSpecification = {
     // Fades the neighbors when the whole country is in view.
     { id: "abroad", type: "fill", source: "abroad", maxzoom: 10.5, paint: { "fill-color": "#5b6b7d", "fill-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0.42, 10.5, 0] } },
     { id: "border", type: "line", source: "map", "source-layer": "boundary", filter: ["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1]], paint: { "line-color": "#6a5a8c", "line-width": width(5, 1.4, 12, 3) } },
-    streetName("street-name-small", ["minor", "service"], 14.5),
-    streetName("street-name", ["tertiary", "secondary", "primary", "trunk", "motorway"], 12),
-    placeName("area", ["suburb", "neighbourhood", "quarter"], 13.5, [13, 12, 16, 16], "#5d5480", false),
-    placeName("village", ["village", "hamlet"], 9, [9, 11, 14, 15], "#4a5162", false),
-    placeName("town-name", ["town"], 7, [7, 11, 13, 18], "#2f3646", true),
-    placeName("city", ["city"], 4, [5, 13, 12, 22], "#1d2330", true),
+    streetName(NAMES[t.lang], "street-name-small", ["minor", "service"], 14.5),
+    streetName(NAMES[t.lang], "street-name", ["tertiary", "secondary", "primary", "trunk", "motorway"], 12),
+    placeName(NAMES[t.lang], "area", ["suburb", "neighbourhood", "quarter"], 13.5, [13, 12, 16, 16], "#5d5480", false),
+    placeName(NAMES[t.lang], "village", ["village", "hamlet"], 9, [9, 11, 14, 15], "#4a5162", false),
+    placeName(NAMES[t.lang], "town-name", ["town"], 7, [7, 11, 13, 18], "#2f3646", true),
+    placeName(NAMES[t.lang], "city", ["city"], 4, [5, 13, 12, 22], "#1d2330", true),
     { id: "cities", type: "symbol", source: "cities", maxzoom: 7, layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": 13 }, paint: { "text-color": "#2f3646", "text-halo-color": "#ffffff", "text-halo-width": 1.6 } },
     { id: "areas", type: "symbol", source: "areas", minzoom: 9.9, maxzoom: 13.5, layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": ["interpolate", ["linear"], ["zoom"], 10.5, 11, 13, 15] }, paint: { "text-color": "#5d5480", "text-halo-color": "#ffffff", "text-halo-width": 1.6 } },
     { id: "lines-edge", type: "line", source: "lines", layout: { "line-cap": "round" }, paint: { "line-color": "#ffffff", "line-width": 7 } },
     { id: "lines", type: "line", source: "lines", layout: { "line-cap": "round" }, paint: { "line-color": ["case", ["get", "mine"], "#e2475a", "#3a3f55"], "line-width": 3.5, "line-dasharray": [0.2, 1.9] } },
   ],
-};
+});

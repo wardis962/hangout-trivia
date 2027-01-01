@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import type { RunForItView } from "@/shared/types";
+import { useT } from "@/lib/i18n";
 import { play, playTension, vibrate } from "@/lib/sound";
 import { useCountdownTicks } from "@/lib/useCountdownTicks";
 import Splash from "@/components/ui/Splash";
@@ -46,8 +47,9 @@ function useStageSounds(view: RunForItView, playerId: string): void {
 }
 
 function Hearts({ left, max }: { left: number; max: number }) {
+  const t = useT();
   return (
-    <span className="chip text-sm" aria-label={`${left} of ${max} lives left`}>
+    <span className="chip text-sm" aria-label={t("{n} of {max} lives left", { n: left, max })}>
       {Array.from({ length: max }, (_, i) => (
         <span key={`${i}-${i < left}`} className={i < left ? "" : "anim-pop opacity-30 grayscale"}>
           ❤️
@@ -63,6 +65,7 @@ interface RunForItProps {
 }
 
 export default function RunForIt({ view, playerId }: RunForItProps) {
+  const t = useT();
   useStageSounds(view, playerId);
   useCountdownTicks(`${view.round}-${view.stage}`, view.msLeft, view.stage === "run");
   const myLives = view.lives[playerId] ?? 0;
@@ -71,20 +74,22 @@ export default function RunForIt({ view, playerId }: RunForItProps) {
 
   return (
     <>
-      {view.stage === "ready" && <Splash key={`round-${view.round}`} text={`Round ${view.round}`} tone="ember" />}
-      {view.stage === "run" && <Splash key={`run-${view.round}`} text="RUN!" tone="good" clear />}
-      {view.stage === "lock" && <Splash key={`lock-${view.round}`} text="FREEZE!" tone="ember" clear />}
+      {view.stage === "ready" && <Splash key={`round-${view.round}`} text={t("Round {n}", { n: view.round })} tone="ember" />}
+      {view.stage === "run" && <Splash key={`run-${view.round}`} text={t("RUN!")} tone="good" clear />}
+      {view.stage === "lock" && <Splash key={`lock-${view.round}`} text={t("FREEZE!")} tone="ember" clear />}
       {view.stage === "drop" && (myLives > 0 || iFell) && (
         <Splash
           key={`drop-${view.round}`}
-          text={view.spared ? "PHEW!" : iFell ? (myLives > 0 ? "OOPS!" : "YOU'RE OUT!") : "SAFE!"}
+          text={view.spared ? t("PHEW!") : iFell ? (myLives > 0 ? t("OOPS!") : t("YOU'RE OUT!")) : t("SAFE!")}
           sub={
             view.spared
-              ? "Everyone was wrong. Nobody loses a life"
+              ? t("Everyone was wrong. Nobody loses a life")
               : iFell
                 ? myLives > 0
-                  ? `${myLives} ${myLives === 1 ? "life" : "lives"} left`
-                  : "Haunt them as a ghost"
+                  ? myLives === 1
+                    ? t("{n} life left", { n: myLives })
+                    : t("{n} lives left", { n: myLives })
+                  : t("Haunt them as a ghost")
                 : undefined
           }
           tone={iFell && !view.spared ? "bad" : "good"}
@@ -94,21 +99,22 @@ export default function RunForIt({ view, playerId }: RunForItProps) {
       )}
       <section className="card z-20 mx-3 flex flex-col gap-2 p-3">
         <div className="flex items-center justify-between gap-2">
-          <span className="chip text-xs">Round {view.round}</span>
-          {myLives > 0 || iFell ? <Hearts left={myLives} max={view.maxLives} /> : <span className="chip text-xs">👻 Ghost</span>}
-          <span className="chip text-xs text-leaf">🏃 {standing} left</span>
+          <span className="chip text-xs">{t("Round {n}", { n: view.round })}</span>
+          {myLives > 0 || iFell ? <Hearts left={myLives} max={view.maxLives} /> : <span className="chip text-xs">👻 {t("Ghost")}</span>}
+          <span className="chip text-xs text-leaf">🏃 {t("{n} left", { n: standing })}</span>
         </div>
-        <h2 key={view.round} className="anim-pop text-center text-xl leading-tight font-extrabold">
+        <h2 key={view.round} className="anim-pop text-center text-xl leading-tight font-extrabold rtl:leading-normal">
           {view.prompt}
         </h2>
         <TimerBar key={`${view.round}-${view.stage}`} msLeft={view.msLeft} warn={view.stage === "run"} />
-        {/* Same corners as the floor. */}
-        <ul className="grid grid-cols-2 gap-1.5">
+        {/* Same corners as the floor, in every language. */}
+        <ul dir="ltr" className="grid grid-cols-2 gap-1.5">
           {ZONE_LETTERS.map((letter, zone) => {
             const lost = view.correct !== null && view.correct !== zone;
             return (
               <li
                 key={letter}
+                dir={t.lang === "ar" ? "rtl" : "ltr"}
                 className={`flex h-11 items-center gap-2 rounded-xl px-2 text-white transition-all duration-500 ${
                   lost ? "scale-95 opacity-25 grayscale" : view.correct === zone ? "ring-[3px] ring-cream" : ""
                 }`}

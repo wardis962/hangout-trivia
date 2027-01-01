@@ -2,6 +2,7 @@
 // Kept in memory, and in a small file once loadHistory has been called, so it outlives restarts.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { topicOf } from "./data/sameTopic";
 
 /** Question -> when it was last shown. */
 export type Seen = ReadonlyMap<string, number>;
@@ -56,19 +57,28 @@ function save(): void {
   }
 }
 
+/** The same player's history by what the questions are about, so a fact from one game is not news in another. */
+function topicsIn(seen: Seen): Seen {
+  const topics = new Map<string, number>();
+  for (const [key, at] of seen) topics.set(topicOf(key), Math.max(at, topics.get(topicOf(key)) ?? 0));
+  return topics;
+}
+
 /**
- * Best questions for this group first: those the fewest of them have seen. Among equals, the half seen
+ * Best questions for this group first: those the fewest of them have seen, in any game. Among equals, the half seen
  * longest ago comes first, in the order given. Shuffle before, so they never return in the same sequence.
  */
 export function freshestFirst<T>(questions: readonly T[], keyOf: (question: T) => string, group: readonly Seen[]): T[] {
+  const everyone = group.map(topicsIn);
   const tiers = new Map<number, { question: T; place: number; last: number }[]>();
   questions.forEach((question, place) => {
-    const times = group.flatMap((seen) => seen.get(keyOf(question)) ?? []);
+    const topic = topicOf(keyOf(question));
+    const times = everyone.flatMap((seen) => seen.get(topic) ?? []);
     const tier = tiers.get(times.length) ?? [];
     tiers.set(times.length, tier);
     tier.push({ question, place, last: Math.max(0, ...times) });
   });
-  return Array.from(tiers)
+  const ordered = Array.from(tiers)
     .sort(([a], [b]) => a - b)
     .flatMap(([, tier]) => {
       tier.sort((a, b) => a.last - b.last);
@@ -76,4 +86,14 @@ export function freshestFirst<T>(questions: readonly T[], keyOf: (question: T) =
       return [...older, ...tier];
     })
     .map((x) => x.question);
+  // Two about the same thing never meet in one match.
+  const taken = new Set<string>();
+  const twins: T[] = [];
+  const first = ordered.filter((question) => {
+    const topic = topicOf(keyOf(question));
+    if (taken.has(topic)) twins.push(question);
+    taken.add(topic);
+    return !twins.includes(question);
+  });
+  return [...first, ...twins];
 }

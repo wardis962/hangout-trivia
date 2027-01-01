@@ -5,10 +5,12 @@ import dynamic from "next/dynamic";
 import { findColor } from "@/shared/cosmetics";
 import type { PinAction, PlayerPublic, WhereInJordanView } from "@/shared/types";
 import type { Pin } from "@/shared/whereInJordan";
+import { useT } from "@/lib/i18n";
 import { play } from "@/lib/sound";
 import { useCountdownTicks } from "@/lib/useCountdownTicks";
 import { ItemIcon } from "@/components/lobby/WardrobeArt";
 import NextButton from "./NextButton";
+import { howFar } from "./howFar";
 import TimerBar from "./TimerBar";
 
 // The map needs the browser, and nobody else should have to download it.
@@ -17,14 +19,15 @@ const StreetMap = dynamic(() => import("./StreetMap"), { ssr: false });
 /** How long the photo fills the screen before it makes room for the map. */
 const LOOK_MS = 3_000;
 
-const howFar = (km: number): string => (km < 1 ? `${Math.round(km * 1000)} m` : km < 10 ? `${km.toFixed(1)} km` : `${Math.round(km)} km`);
 /** A player's buddy standing on the map. The tip of the tail is the exact spot. */
-function BuddyPin({ player, isMe, label }: { player: PlayerPublic; isMe: boolean; label?: string }) {
+function BuddyPin({ player, isMe, km }: { player: PlayerPublic; isMe: boolean; km?: number }) {
+  const t = useT();
   return (
     <div className="flex flex-col items-center drop-shadow-[0_3px_3px_rgb(0_0_0/0.4)]">
-      {label && (
-        <span dir="auto" className={`mb-0.5 max-w-32 truncate rounded-full px-2 text-xs leading-5 font-extrabold ${isMe ? "bg-ember text-night" : "bg-night text-cream"}`}>
-          {label}
+      {km !== undefined && (
+        // The map around it always goes from left to right.
+        <span dir={t.lang === "ar" ? "rtl" : "ltr"} className={`mb-0.5 max-w-32 truncate rounded-full px-2 text-xs leading-5 font-extrabold ${isMe ? "bg-ember text-night" : "bg-night text-cream"}`}>
+          <bdi>{player.nickname}</bdi> <bdi>{howFar(t, km)}</bdi>
         </span>
       )}
       <span className={`relative z-10 grid h-11 w-11 place-items-center rounded-full border-[3px] bg-night-2 ${isMe ? "border-ember" : "border-white"}`}>
@@ -37,6 +40,7 @@ function BuddyPin({ player, isMe, label }: { player: PlayerPublic; isMe: boolean
 
 /** The photo: big at first, then a card in the corner. Tap to switch. Give it a key per round. */
 function Photo({ src, small, children }: { src: string; small: boolean; children?: React.ReactNode }) {
+  const t = useT();
   const [big, setBig] = useState(true);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
@@ -47,19 +51,19 @@ function Photo({ src, small, children }: { src: string; small: boolean; children
   const open = big && !small;
   return (
     <div
-      className={`absolute top-2 left-2 z-10 overflow-hidden rounded-2xl border-[3px] border-white bg-night-2 shadow-[0_6px_18px_rgb(0_0_0/0.45)] transition-[width,height] duration-300 ${
+      className={`absolute top-2 start-2 z-10 overflow-hidden rounded-2xl border-[3px] border-white bg-night-2 shadow-[0_6px_18px_rgb(0_0_0/0.45)] transition-[width,height] duration-300 ${
         open ? "h-[calc(100%-1rem)] w-[calc(100%-1rem)]" : small ? "h-24 w-36 sm:h-[min(10rem,38%)] sm:w-60" : "h-32 w-48 sm:h-[min(14rem,55%)] sm:w-[min(21rem,34%)]"
       }`}
     >
-      <button type="button" className="absolute inset-0 h-full w-full" aria-label={open ? "Show the map" : "Make the photo bigger"} onClick={() => setBig(!open)} disabled={small}>
-        {!loaded && <span className="absolute inset-0 grid place-items-center font-bold text-muted">Loading the photo...</span>}
+      <button type="button" className="absolute inset-0 h-full w-full" aria-label={open ? t("Show the map") : t("Make the photo bigger")} onClick={() => setBig(!open)} disabled={small}>
+        {!loaded && <span className="absolute inset-0 grid place-items-center font-bold text-muted">{t("Loading the photo...")}</span>}
         {/* Fills the space around the photo with a blurred copy of itself. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {open && <img src={src} alt="" draggable={false} className="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-xl" />}
         {/* A plain img: the file is already sized for this, and a missing one must not break the round. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt="Where is this?" draggable={false} onLoad={() => setLoaded(true)} className={`relative h-full w-full ${open ? "object-contain" : "object-cover"}`} />
-        {open && <span className="btn btn-rug pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 !py-2 text-sm">Show the map</span>}
+        <img src={src} alt={t("Where is this?")} draggable={false} onLoad={() => setLoaded(true)} className={`relative h-full w-full ${open ? "object-contain" : "object-cover"}`} />
+        {open && <span className="btn btn-rug pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 !py-2 text-sm">{t("Show the map")}</span>}
       </button>
       {children}
     </div>
@@ -75,6 +79,7 @@ interface WhereInJordanProps {
 }
 
 export default function WhereInJordan({ view, players, playerId, onPin, onNext }: WhereInJordanProps) {
+  const t = useT();
   const { stage, map, answer } = view;
   // Shown at once, without waiting for the server. Counts for its own round only.
   const [dropped, setDropped] = useState<{ round: number; pin: Pin } | null>(null);
@@ -103,7 +108,7 @@ export default function WhereInJordan({ view, players, playerId, onPin, onNext }
     ? view.guesses.flatMap((g) => {
         const p = players.find((x) => x.playerId === g.playerId);
         const isMe = g.playerId === playerId;
-        return p ? [{ id: g.playerId, pin: g.pin, mine: isMe, look: <BuddyPin player={p} isMe={isMe} label={`${p.nickname} ${howFar(g.km)}`} /> }] : [];
+        return p ? [{ id: g.playerId, pin: g.pin, mine: isMe, look: <BuddyPin player={p} isMe={isMe} km={g.km} /> }] : [];
       })
     : pin && me
       ? [{ id: playerId, pin, mine: true, look: <BuddyPin player={me} isMe /> }]
@@ -130,22 +135,26 @@ export default function WhereInJordan({ view, players, playerId, onPin, onNext }
           }
         />
         <Photo key={view.round} src={view.photo} small={answer !== null} />
-        <div className="pointer-events-none absolute top-2 right-2 z-20 flex flex-col items-end gap-1.5">
-          <span className="chip !bg-night/85 text-xs">Photo {view.round} of {view.totalRounds}</span>
-          {playing && <span className="chip !bg-night/85 text-xs text-ember">{view.scores.find((s) => s.playerId === playerId)?.score} points</span>}
+        <div className="pointer-events-none absolute top-2 end-2 z-20 flex flex-col items-end gap-1.5">
+          <span className="chip !bg-night/85 text-xs">{t("Photo {n} of {total}", { n: view.round, total: view.totalRounds })}</span>
+          {playing && <span className="chip !bg-night/85 text-xs text-ember">{t("{n} points", { n: view.scores.find((s) => s.playerId === playerId)?.score ?? 0 })}</span>}
         </div>
       </div>
 
       {answer ? (
         <div className="anim-pop flex shrink-0 flex-col gap-0.5 px-2" aria-live="polite">
-          <h2 className="text-xl leading-tight font-extrabold text-ember">{answer.name}</h2>
+          <h2 className="text-xl leading-tight font-extrabold text-ember rtl:leading-normal">{answer.name}</h2>
           <p className="text-sm leading-snug font-semibold text-cream/85">{answer.fact}</p>
           {playing && (
             <p className="font-extrabold">
-              {mine ? `You were ${howFar(mine.km)} away: +${mine.points}${mine.closest ? ", closest of all!" : ""}` : "You didn't drop a pin this time."}
+              {!mine
+                ? t("You didn't drop a pin this time.")
+                : mine.closest
+                  ? t("You were {far} away: +{n}, closest of all!", { far: howFar(t, mine.km), n: mine.points })
+                  : t("You were {far} away: +{n}", { far: howFar(t, mine.km), n: mine.points })}
             </p>
           )}
-          <a href={answer.source} target="_blank" rel="noreferrer" className="w-fit max-w-full truncate text-[0.7rem] text-muted underline">
+          <a href={answer.source} target="_blank" rel="noreferrer" dir="ltr" className="w-fit max-w-full truncate text-[0.7rem] text-muted underline">
             {answer.credit}
           </a>
           {stage === "reveal" && playing && (
@@ -157,7 +166,13 @@ export default function WhereInJordan({ view, players, playerId, onPin, onNext }
           <TimerBar key={view.round} msLeft={view.msLeft} />
           {playing && (
             <button className="btn btn-rug w-full" disabled={!pin || locked} onClick={() => { if (pin) { play("ready"); onPin({ ...pin, lock: true }); } }}>
-              {locked ? `Locked in. ${view.lockedIds.length} of ${view.scores.length} ready` : pin ? "Lock it in" : `It's somewhere in ${map === "jordan" ? "Jordan" : "Amman"}. Tap the map`}
+              {locked
+                ? t("Locked in. {n} of {total} ready", { n: view.lockedIds.length, total: view.scores.length })
+                : pin
+                  ? t("Lock it in")
+                  : map === "jordan"
+                    ? t("It's somewhere in Jordan. Tap the map")
+                    : t("It's somewhere in Amman. Tap the map")}
             </button>
           )}
         </div>

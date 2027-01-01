@@ -1,7 +1,9 @@
 import { RUN_FOR_IT, ringSpot, zoneOf } from "../../shared/arena";
+import type { Lang } from "../../shared/lang";
 import { TEAM_IDS, type Teams } from "../../shared/teamMatch";
 import type { PlayerPosition } from "../../shared/types";
 import { FACT_QUESTIONS, TRICKY_QUESTIONS, type ChoiceQuestion } from "../data/runForItQuestions";
+import { inLang } from "../data/inLang";
 import { freshestFirst, type Seen } from "../questionHistory";
 import { shuffled } from "../shuffle";
 import type { GameModeHandler } from "./types";
@@ -20,6 +22,7 @@ const MAX_ROUNDS = 15;
 const ROUND_POINTS = 100;
 
 interface Asked {
+  key: string;
   prompt: string;
   /** One per zone. */
   answers: readonly string[];
@@ -43,14 +46,17 @@ interface State {
   respawns: readonly PlayerPosition[];
 }
 
-function ask({ prompt, answers }: ChoiceQuestion): Asked {
+export const choiceKey = (q: ChoiceQuestion): string => q.key ?? q.prompt;
+
+function ask(question: ChoiceQuestion): Asked {
+  const { prompt, answers } = question;
   const order = shuffled(answers);
-  return { prompt, answers: order, correct: order.indexOf(answers[0]) };
+  return { key: choiceKey(question), prompt, answers: order, correct: order.indexOf(answers[0]) };
 }
 
 /** Tricky ones and facts take turns. */
-function pickQuestions(history: readonly Seen[]): ChoiceQuestion[] {
-  const [tricky, facts] = [TRICKY_QUESTIONS, FACT_QUESTIONS].map((list) => freshestFirst(shuffled(list), (x) => x.prompt, history));
+function pickQuestions(history: readonly Seen[], lang?: Lang): ChoiceQuestion[] {
+  const [tricky, facts] = [TRICKY_QUESTIONS, FACT_QUESTIONS].map((list) => freshestFirst(shuffled(inLang(list, lang)), choiceKey, history));
   return Array.from({ length: MAX_ROUNDS }, (_, i) => (i % 2 === 0 ? tricky : facts)[Math.floor(i / 2)]);
 }
 
@@ -107,7 +113,7 @@ export const runForIt: GameModeHandler<State, unknown> = {
     return {
       playerIds,
       teams: options.teams ?? null,
-      questions: pickQuestions(history).map(ask),
+      questions: pickQuestions(history, options.lang).map(ask),
       index: 0,
       stage: "ready",
       stageAt: nowMs,
@@ -182,7 +188,7 @@ export const runForIt: GameModeHandler<State, unknown> = {
     };
   },
 
-  currentQuestion: (state) => state.questions[state.index].prompt,
+  currentQuestion: (state) => state.questions[state.index].key,
 
   arena: {
     canMove: (state, now) =>

@@ -1,4 +1,5 @@
 // Drawings for the game picker: a poster and a small icon per game, starring the cushion from the lounge.
+import { useT } from "@/lib/i18n";
 import { RUN_FOR_IT } from "@/shared/arena";
 import { THROUGH_THE_ROOF } from "@/shared/throughTheRoof";
 import { WHERE_IN_JORDAN } from "@/shared/whereInJordan";
@@ -21,14 +22,15 @@ function Says({ x, y, word, taken = false }: { x: number; y: number; word: strin
 
 /** Two said the same thing. The third did not. */
 function NoDuplicatesPoster() {
+  const t = useT();
   return (
     <>
       <rect width={320} height={150} fill="#7d2b45" />
       <path d="M232 0h34l42 150H190Z" fill={EMBER} opacity={0.3} />
       <ellipse cx={249} cy={136} rx={52} ry={9} fill={EMBER} opacity={0.55} />
-      <Says x={57} y={38} word="Dog" taken />
-      <Says x={137} y={38} word="Dog" taken />
-      <Says x={249} y={32} word="Yak!" />
+      <Says x={57} y={38} word={t("Dog")} taken />
+      <Says x={137} y={38} word={t("Dog")} taken />
+      <Says x={249} y={32} word={t("Yak!")} />
       <Cushion x={57} y={104} color="#a78bda" mood="glum" />
       <Cushion x={137} y={104} color={TEAM_A} mood="glum" />
       <Cushion x={249} y={100} color={EMBER} size={1.25} />
@@ -154,17 +156,18 @@ function WhereInJordanPoster() {
 
 /** Three answers, one of them true, and someone whose nose gives them away. */
 function BluffPoster() {
+  const t = useT();
   return (
     <>
       <rect width={320} height={150} fill="#4b3578" />
       <path d="M168 0h70l82 104V0Z" fill={LILAC} opacity={0.28} />
       <g transform="translate(52 82) rotate(-11)">
         <rect x={-34} y={-44} width={68} height={88} rx={10} fill={CREAM} />
-        <text y={14} textAnchor="middle" fontSize={44} fontWeight={800} fill="#6a4fa0">?</text>
+        <text y={14} textAnchor="middle" fontSize={44} fontWeight={800} fill="#6a4fa0">{t("?")}</text>
       </g>
       <g transform="translate(152 84) rotate(10)">
         <rect x={-34} y={-44} width={68} height={88} rx={10} fill={CREAM} />
-        <text y={14} textAnchor="middle" fontSize={44} fontWeight={800} fill="#6a4fa0">?</text>
+        <text y={14} textAnchor="middle" fontSize={44} fontWeight={800} fill="#6a4fa0">{t("?")}</text>
       </g>
       <g transform="translate(102 70)">
         <rect x={-37} y={-48} width={74} height={96} rx={11} fill={LEAF} stroke="#4b3578" strokeWidth={5} />

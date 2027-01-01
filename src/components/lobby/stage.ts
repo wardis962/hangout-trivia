@@ -3,6 +3,16 @@ export const DROP_BREAK_AT = 0.7;
 /** And how long a character hangs in the air, legs running, before it notices. */
 export const FALL_HANG = 0.5;
 
+/** Where people sit who play Tower, around the low table: on the cushions, and one on the floor. `h` is how high. */
+export const TOWER_SPOTS = [
+  { x: -6.6, y: 0.22, h: 0.3 },
+  { x: -8.05, y: 0.22, h: 0.3 },
+  { x: -9.25, y: 2.55, h: 0.3 },
+  { x: -9.25, y: 3.75, h: 0.3 },
+  { x: -9.25, y: 1.4, h: 0.3 },
+  { x: -7.1, y: 4.05, h: 0 },
+];
+
 // Line-up used while a game is on. Kept free of three.js imports.
 export const PER_ROW = 4;
 export const SPOT_GAP = 2.2;

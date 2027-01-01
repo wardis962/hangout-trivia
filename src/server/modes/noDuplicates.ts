@@ -1,5 +1,6 @@
 import { ANSWER_MAX_LENGTH, type JudgeAction, type JudgeEntry, type RevealedAnswer } from "../../shared/types";
 import { QUESTIONS, type OpenQuestion } from "../data/noDuplicatesQuestions";
+import { inLang } from "../data/inLang";
 import { looseKey, matchAnswer, withinOneEdit } from "./answerMatching";
 import { freshestFirst } from "../questionHistory";
 import { shuffled } from "../shuffle";
@@ -31,7 +32,7 @@ interface State {
   scores: Map<string, number>;
 }
 
-export const openKey = (q: OpenQuestion): string => `open:${q.prompt}`;
+export const openKey = (q: OpenQuestion): string => `open:${q.key ?? q.prompt}`;
 
 /** Puts answers that mean the same thing under one key. The list only helps with aliases. */
 function groupAnswers(answers: ReadonlyMap<string, string>, question: OpenQuestion): Map<string, string> {
@@ -107,7 +108,7 @@ export const noDuplicates: GameModeHandler<State, unknown> = {
     return {
       playerIds,
       leaderId: players.find((p) => p.isLeader)?.playerId ?? playerIds[0] ?? "",
-      questions: freshestFirst(shuffled(QUESTIONS), openKey, history).slice(0, options.short ? SHORT_ROUNDS : ROUNDS),
+      questions: freshestFirst(shuffled(inLang(QUESTIONS, options.lang)), openKey, history).slice(0, options.short ? SHORT_ROUNDS : ROUNDS),
       index: 0,
       stage: "answering",
       deadline: nowMs + ANSWER_MS,

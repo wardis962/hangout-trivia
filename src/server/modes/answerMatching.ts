@@ -1,13 +1,16 @@
 // Turns free text into a canonical answer, so "usa", "America" and "United States" count as one.
 
+import { foldArabic, withoutAl } from "./arabic";
+
 export function normalize(text: string): string {
-  return text
-    .normalize("NFD")
+  return foldArabic(text.normalize("NFD"))
     .replace(/[̀-ͯ]/g, "") // accents
     .toLowerCase()
-    .replace(/[^a-z0-9 ]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
+    .replace(/[^a-z0-9\u0621-\u064a ]+/g, " ")
+    .split(" ")
+    .filter(Boolean)
+    .map(withoutAl)
+    .join(" ")
     .replace(/^(the|a|an) /, "");
 }
 
@@ -81,6 +84,11 @@ export function matchAnswer(
     const names = entry.split("|");
     return { canonical: names[0], names: names.map(normalize) };
   });
+
+  // Signs get lost in what follows, and then C, C++ and C# would all be the same.
+  const typed = text.trim().toLowerCase();
+  const same = entries.find((entry) => entry.toLowerCase().split("|").includes(typed));
+  if (same) return same.split("|")[0];
 
   const exact = list.find((e) => e.names.includes(wanted));
   if (exact) return exact.canonical;

@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import { otherTeam, teamOf, type TeamId, type Teams } from "../../shared/teamMatch";
 import { ANSWER_MAX_LENGTH, type HotPotatoView, type PotatoReject } from "../../shared/types";
 import { PROMPTS, type ListPrompt } from "../data/listPrompts";
+import { inLang } from "../data/inLang";
 import { freshestFirst } from "../questionHistory";
 import { shuffled } from "../shuffle";
 import { matchAnswer } from "./answerMatching";
@@ -54,7 +55,7 @@ interface State {
   scores: ReadonlyMap<string, number>;
 }
 
-export const potatoKey = (p: ListPrompt): string => `potato:${p.prompt}`;
+export const potatoKey = (p: ListPrompt): string => `potato:${p.key ?? p.prompt}`;
 
 const between = (min: number, max: number): number => (max > min ? min + randomInt(Math.round(max - min) + 1) : min);
 
@@ -147,7 +148,7 @@ export const hotPotato: GameModeHandler<State, unknown> = {
       teams: teams.A.length > 0 && teams.B.length > 0 ? teams : null,
       cursor: { A: 0, B: 0 },
       startTeam: randomInt(2) === 0 ? "A" : "B",
-      prompts: freshestFirst(shuffled(PROMPTS), potatoKey, history).slice(0, options.short ? SHORT_ROUNDS : ROUNDS),
+      prompts: freshestFirst(shuffled(inLang(PROMPTS, options.lang)), potatoKey, history).slice(0, options.short ? SHORT_ROUNDS : ROUNDS),
       index: 0,
       stage: "ready",
       deadline: 0,

@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { findItem } from "../../shared/cosmetics";
 import type { BoardSetup, BoardTeam, BoardView } from "../../shared/board";
+import { langOf } from "../../shared/lang";
 import { NICKNAME_MAX_LENGTH, type Ack } from "../../shared/types";
 import { markSeen, seenBy } from "../questionHistory";
 import { act, currentQuestion, newBoard, setPaused, tick, viewOf, type Board } from "./game";
@@ -30,12 +31,12 @@ function parseTeam(raw: unknown): BoardTeam | null {
 
 function parseSetup(raw: unknown): BoardSetup | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const { playerId, teams, length } = raw as Record<string, unknown>;
+  const { playerId, teams, length, lang } = raw as Record<string, unknown>;
   if (typeof playerId !== "string" || playerId.length < 8 || playerId.length > 64) return null;
   if (typeof teams !== "object" || teams === null) return null;
   const A = parseTeam((teams as Record<string, unknown>).A);
   const B = parseTeam((teams as Record<string, unknown>).B);
-  return A && B && (length === "short" || length === "full") ? { playerId, teams: { A, B }, length } : null;
+  return A && B && (length === "short" || length === "full") ? { playerId, teams: { A, B }, length, lang: langOf(lang) } : null;
 }
 
 function forget(id: string): void {

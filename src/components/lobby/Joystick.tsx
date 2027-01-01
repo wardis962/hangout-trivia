@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type PointerEvent } from "react";
+import { useT } from "@/lib/i18n";
 
 const BASE_SIZE = 120;
 const KNOB_SIZE = 52;
@@ -15,6 +16,7 @@ export default function Joystick({
   /** On short screens it covers part of the floor, so let that show through. */
   seeThrough?: boolean;
 }) {
+  const t = useT();
   const baseRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
   const pointerId = useRef<number | null>(null);
@@ -51,7 +53,7 @@ export default function Joystick({
         seeThrough ? "[@media(max-height:760px)]:opacity-45" : "backdrop-blur-sm"
       }`}
       style={{ width: BASE_SIZE, height: BASE_SIZE, bottom: "max(1.5rem, env(safe-area-inset-bottom))" }}
-      aria-label="Move stick"
+      aria-label={t("Move stick")}
       onPointerDown={(e) => {
         pointerId.current = e.pointerId;
         e.currentTarget.setPointerCapture(e.pointerId);

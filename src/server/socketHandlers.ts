@@ -27,14 +27,19 @@ import {
   startMode,
   tickGames,
   selectMode,
+  setLang,
   setReady,
   setTeam,
   shuffleTeams,
   slapPlayer,
+  playTower,
+  tickTowers,
+  towerOf,
   kickBall,
   whereIsBall,
   startMatch,
   toRoomState,
+  type TowerMove,
 } from "./roomManager";
 
 export type TypedServer = Server<
@@ -51,6 +56,9 @@ type AckFn<T> = (result: Ack<T>) => void;
 function safeAck<T>(ack: unknown): AckFn<T> {
   return typeof ack === "function" ? (ack as AckFn<T>) : () => undefined;
 }
+
+/** Short, because people wait for the next floor. */
+const TOWER_TICK_MS = 60;
 
 export function registerSocketHandlers(io: TypedServer): void {
   const sendViews = (code: RoomCode): void => {
@@ -73,6 +81,12 @@ export function registerSocketHandlers(io: TypedServer): void {
       io.to(code).emit("lobby:positions", positions);
     }
   }, SYNC_INTERVAL_MS).unref();
+
+  const sendTowers = (): void => {
+    const now = Date.now();
+    for (const code of tickTowers(now)) io.to(code).emit("tower:state", towerOf(code, now));
+  };
+  setInterval(sendTowers, TOWER_TICK_MS).unref();
 
   const broadcast = (code: RoomCode): void => {
     const room = getRoom(code);
@@ -100,12 +114,13 @@ export function registerSocketHandlers(io: TypedServer): void {
       socket.data.playerId = playerId;
       void socket.join(code);
       broadcast(code);
+      socket.emit("tower:state", towerOf(code, Date.now()));
       sendViews(code); // a rejoin in the middle of a game needs the current question
     };
 
     socket.on("room:create", (payload, ack) => {
       const reply = safeAck<{ code: RoomCode }>(ack);
-      const result = createRoom(payload?.playerId, payload?.nickname, socket.id);
+      const result = createRoom(payload?.playerId, payload?.nickname, socket.id, payload?.lang);
       if (!result.ok) return reply(result);
       const { room } = result.data;
       attach(room.code, payload.playerId);
@@ -158,6 +173,21 @@ export function registerSocketHandlers(io: TypedServer): void {
       if (ball && typeof ack === "function") ack(ball);
     });
 
+    const tower = (move: TowerMove): boolean => {
+      const { roomCode, playerId } = socket.data;
+      if (!roomCode || !playerId || !playTower(roomCode, playerId, move, Date.now())) return false;
+      // At once, not with the next tick: everybody is waiting for it to land.
+      sendTowers();
+      return true;
+    };
+    socket.on("tower:join", () => void tower({ kind: "join" }));
+    socket.on("tower:leave", () => void tower({ kind: "leave" }));
+    socket.on("tower:start", () => void tower({ kind: "start" }));
+    socket.on("tower:drop", (payload, ack) => {
+      const counted = tower({ kind: "drop", turn: payload?.turn, t: payload?.t });
+      if (typeof ack === "function") ack(counted);
+    });
+
     socket.on("player:equip", (payload) => {
       const { roomCode, playerId } = socket.data;
       if (!roomCode || !playerId) return;
@@ -197,6 +227,7 @@ export function registerSocketHandlers(io: TypedServer): void {
       sendViews(result.data.room.code);
       reply({ ok: true, data: null });
     };
+    socket.on("leader:setLang", (payload, ack) => lead(setLang(socket.data.roomCode, socket.data.playerId, payload?.lang), ack));
     socket.on("leader:openTeams", (ack) => lead(openTeams(socket.data.roomCode, socket.data.playerId), ack));
     socket.on("leader:setTeam", (payload, ack) =>
       lead(setTeam(socket.data.roomCode, socket.data.playerId, payload?.playerId, payload?.team), ack),

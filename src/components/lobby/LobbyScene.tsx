@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { ROOM_HALF_HEIGHT, ROOM_HALF_WIDTH, clamp } from "@/shared/lobby";
+import { ROOM_HALF_HEIGHT, ROOM_HALF_WIDTH, TOWER_ZONE, clamp } from "@/shared/lobby";
 import { ARENA_HALF_HEIGHT, ARENA_HALF_WIDTH } from "@/shared/arena";
 import type { PlayerPublic, RunForItView } from "@/shared/types";
 import Arena from "./Arena";
@@ -10,7 +10,7 @@ import { LabelLayer } from "./Label";
 import Football from "./Football";
 import Avatar, { type Performance } from "./Avatar";
 import Room, { type RoomProps } from "./Room";
-import { DROP_BREAK_AT, PER_ROW, ROW_GAP, SPOT_GAP, STAGE_Y } from "./stage";
+import { DROP_BREAK_AT, PER_ROW, ROW_GAP, SPOT_GAP, STAGE_Y, TOWER_SPOTS } from "./stage";
 import type { SlapAct } from "./useSlaps";
 import type { LobbyController } from "./useLobbyController";
 
@@ -68,6 +68,9 @@ function ArenaCamera({ view }: { view: RunForItView }) {
   return null;
 }
 
+/** At the low table. They look at the tower, but never quite away from the camera. */
+const SEATS = TOWER_SPOTS.map((s) => ({ ...s, turn: Math.atan2(TOWER_ZONE.x - s.x, Math.max(0.6, TOWER_ZONE.y - s.y)) }));
+
 interface LobbySceneProps {
   players: PlayerPublic[];
   playerId: string;
@@ -124,6 +127,7 @@ export default function LobbyScene({
               controller={controller}
               performance={performances.get(p.playerId)}
               slap={slaps.get(p.playerId)}
+              seat={SEATS[stations.playing ? -1 : (stations.tower?.seats.findIndex((s) => s.playerId === p.playerId) ?? -1)]}
               onSlap={onSlap}
             />
           ))}

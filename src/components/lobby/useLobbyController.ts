@@ -6,6 +6,7 @@ import {
   MOVE_SPEED,
   READY_ZONE,
   SYNC_INTERVAL_MS,
+  TOWER_ZONE,
   WARDROBE_ZONE,
   inRect,
   moveWithCollision,
@@ -13,7 +14,7 @@ import {
 import { clampToArena } from "@/shared/arena";
 import type { PlayerPosition, RoomState } from "@/shared/types";
 
-export type Zone = "wardrobe" | "ready" | null;
+export type Zone = "wardrobe" | "ready" | "tower" | null;
 
 export interface Vec2 {
   x: number;
@@ -51,6 +52,7 @@ const KEY_DIRS: Record<string, Vec2> = {
 function zoneAt(x: number, y: number): Zone {
   if (inRect(x, y, WARDROBE_ZONE)) return "wardrobe";
   if (inRect(x, y, READY_ZONE)) return "ready";
+  if (inRect(x, y, TOWER_ZONE)) return "tower";
   return null;
 }
 
@@ -65,6 +67,8 @@ export function useLobbyController(
   onZoneChange: (zone: Zone) => void,
   /** Set while a mode is played on foot. `frozen` keeps everyone in place. */
   arena: { frozen: boolean } | null = null,
+  /** Sitting at the low table. */
+  seated = false,
 ): LobbyController {
   const inArena = arena !== null;
   const frozenRef = useRef(false);
@@ -89,7 +93,7 @@ export function useLobbyController(
     zoneCallbackRef.current = onZoneChange;
   }, [onZoneChange]);
 
-  const frozen = arena?.frozen ?? false;
+  const frozen = arena?.frozen ?? seated;
   useEffect(() => {
     frozenRef.current = frozen;
   }, [frozen]);

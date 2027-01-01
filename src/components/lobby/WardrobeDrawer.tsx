@@ -12,24 +12,25 @@ import {
   LEVEL_NAMES,
   findItem,
   levelOf,
-  progressOf,
   type CosmeticItem,
   type CosmeticKind,
   type Equipped,
   type Level,
 } from "@/shared/cosmetics";
 import { buyCosmetic, equipCosmetic, type GuestProfile } from "@/lib/profile";
+import { msg, useT } from "@/lib/i18n";
 import { play } from "@/lib/sound";
+import { progressText } from "./progressText";
 import { CoinIcon, ItemIcon, TabIcon, WardrobeBackdrop } from "./WardrobeArt";
 
 const WardrobePreview = dynamic(() => import("./WardrobePreview"), { ssr: false });
 
 /** Each part of an outfit goes by its own color, like the games do. */
 const TABS: { kind: CosmeticKind; label: string; items: readonly CosmeticItem[]; button: string; ring: string }[] = [
-  { kind: "character", label: "Buddy", items: CHARACTERS, button: "", ring: "border-ember" },
-  { kind: "color", label: "Color", items: COLORS, button: "btn-team-a", ring: "border-team-a" },
-  { kind: "hat", label: "Hat", items: HATS, button: "btn-team-b", ring: "border-team-b" },
-  { kind: "face", label: "Face", items: FACES, button: "btn-leaf", ring: "border-leaf" },
+  { kind: "character", label: msg("Buddy"), items: CHARACTERS, button: "", ring: "border-ember" },
+  { kind: "color", label: msg("Color"), items: COLORS, button: "btn-team-a", ring: "border-team-a" },
+  { kind: "hat", label: msg("Hat"), items: HATS, button: "btn-team-b", ring: "border-team-b" },
+  { kind: "face", label: msg("Face"), items: FACES, button: "btn-leaf", ring: "border-leaf" },
 ];
 
 /** Every level has its own light: text, badge and the glow behind the tile. */
@@ -42,10 +43,12 @@ const LEVELS: Record<Level, { text: string; badge: string; tile: string }> = {
 };
 
 function Stars({ level }: { level: Level }) {
+  const t = useT();
+  const name = t(LEVEL_NAMES[level]);
   return (
-    <span className={`flex shrink-0 flex-col items-end text-sm leading-tight ${LEVELS[level].text}`} aria-label={`Level ${level}, ${LEVEL_NAMES[level]}`}>
+    <span className={`flex shrink-0 flex-col items-end text-sm leading-tight ${LEVELS[level].text}`} aria-label={t("Level {n}, {name}", { n: level, name })}>
       <span aria-hidden>{"★".repeat(level)}<span className="opacity-25">{"★".repeat(5 - level)}</span></span>
-      <span aria-hidden>{LEVEL_NAMES[level]}</span>
+      <span aria-hidden>{name}</span>
     </span>
   );
 }
@@ -62,15 +65,17 @@ interface WardrobeDrawerProps {
 }
 
 export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDrawerProps) {
+  const t = useT();
   const [kind, setKind] = useState<CosmeticKind>("character");
   // What the preview wears. Trying things on is free and only visible here.
   const [trying, setTrying] = useState<Equipped>(profile.equippedCosmetics);
   const owned = new Set(profile.unlockedCosmetics);
-  const tab = TABS.find((t) => t.kind === kind) ?? TABS[0];
+  const tab = TABS.find((x) => x.kind === kind) ?? TABS[0];
   const picked = findItem(kind, trying[kind]) ?? tab.items[0];
   const buddy = kind === "character" ? CHARACTERS.find((c) => c.id === picked.id) : undefined;
   const paint = findColor(trying.color)?.hex ?? COLORS[0].hex;
 
+  const name = t(picked.name);
   const level = levelOf(picked);
   const isOwned = owned.has(picked.id);
   const isWorn = profile.equippedCosmetics[kind] === picked.id;
@@ -89,16 +94,16 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
 
   return (
     <section
-      aria-label="Wardrobe"
+      aria-label={t("Wardrobe")}
       className="bg-cozy anim-rise absolute inset-0 z-20 px-3 pt-[4.5rem] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
     >
       <div className="mx-auto flex h-full max-w-xl flex-col gap-3 sm:max-w-4xl">
         <div className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2">
-          <span className="chip w-fit text-ember" aria-label={`${profile.coins} coins`}>
+          <span className="chip w-fit text-ember" aria-label={t("{n} coins", { n: profile.coins })}>
             <CoinIcon /> {profile.coins}
           </span>
-          <h2 className="title-pop text-3xl text-ember">Wardrobe</h2>
-          <button type="button" className="btn btn-ghost h-10 w-10 justify-self-end !p-0" onClick={onClose} aria-label="Close wardrobe">
+          <h2 className="title-pop text-3xl text-ember">{t("Wardrobe")}</h2>
+          <button type="button" className="btn btn-ghost h-10 w-10 justify-self-end !p-0" onClick={onClose} aria-label={t("Close wardrobe")}>
             <CloseIcon />
           </button>
         </div>
@@ -114,17 +119,17 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
             </div>
             <div className="flex shrink-0 flex-col gap-1 px-4 pt-2.5 pb-3" aria-live="polite">
               <h3 className="flex items-center justify-between gap-2 text-2xl leading-tight font-extrabold">
-                {picked.name}
+                {name}
                 <Stars level={level} />
               </h3>
               <p className="leading-snug font-semibold text-cream/85">
-                {picked.tagline ? picked.tagline : isWorn ? "You're wearing this now." : isOwned ? "Yours to wear any time." : "Trying it on is free."}
+                {picked.tagline ? t(picked.tagline) : isWorn ? t("You're wearing this now.") : isOwned ? t("Yours to wear any time.") : t("Trying it on is free.")}
               </p>
               {buddy && (
                 <ul className="mt-1 flex min-h-[3.4rem] flex-wrap content-start gap-1.5 [@media(max-height:480px)]:hidden">
                   {buddy.perks.map((perk) => (
                     <li key={perk} className="rounded-lg bg-black/30 px-2 py-0.5 text-xs leading-5 font-bold text-cream">
-                      {perk}
+                      {t(perk)}
                     </li>
                   ))}
                 </ul>
@@ -134,20 +139,20 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
             <div className="grid shrink-0 grid-cols-4 gap-2">
-              {TABS.map((t) => (
+              {TABS.map((x) => (
                 <button
-                  key={t.kind}
+                  key={x.kind}
                   type="button"
-                  aria-pressed={t.kind === kind}
+                  aria-pressed={x.kind === kind}
                   onClick={() => {
-                    if (t.kind === kind) return;
+                    if (x.kind === kind) return;
                     play("tap");
-                    setKind(t.kind);
+                    setKind(x.kind);
                   }}
-                  className={`${tile(t.kind === kind, t.ring)} gap-0.5 py-1.5 text-sm leading-tight [@media(max-height:700px)]:!flex-row [@media(max-height:700px)]:justify-center [@media(max-height:700px)]:gap-1.5 [@media(max-height:700px)]:py-0.5`}
+                  className={`${tile(x.kind === kind, x.ring)} gap-0.5 py-1.5 text-sm leading-tight [@media(max-height:700px)]:!flex-row [@media(max-height:700px)]:justify-center [@media(max-height:700px)]:gap-1.5 [@media(max-height:700px)]:py-0.5`}
                 >
-                  <TabIcon kind={t.kind} className={`h-9 w-9 [@media(max-height:700px)]:h-6 [@media(max-height:700px)]:w-6 ${t.kind === kind ? "" : "opacity-75"}`} />
-                  {t.label}
+                  <TabIcon kind={x.kind} className={`h-9 w-9 [@media(max-height:700px)]:h-6 [@media(max-height:700px)]:w-6 ${x.kind === kind ? "" : "opacity-75"}`} />
+                  {t(x.label)}
                 </button>
               ))}
             </div>
@@ -161,7 +166,7 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
                 return (
                   <li key={item.id} className="relative">
                     <span aria-hidden className={`pointer-events-none absolute inset-0 rounded-2xl ${LEVELS[itemLevel].tile}`} />
-                    <span className={`pointer-events-none absolute top-1.5 left-1.5 z-10 rounded-full px-1.5 text-[0.65rem] leading-4 font-extrabold ${LEVELS[itemLevel].badge}`}>Lv {itemLevel}</span>
+                    <span className={`pointer-events-none absolute top-1.5 start-1.5 z-10 rounded-full px-1.5 text-[0.65rem] leading-4 font-extrabold ${LEVELS[itemLevel].badge}`}>{t("Lv {n}", { n: itemLevel })}</span>
                     <button
                       type="button"
                       aria-pressed={chosen}
@@ -172,16 +177,16 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
                       className={`${tile(chosen, tab.ring)} gap-0.5 pt-2 pb-1.5`}
                     >
                       <ItemIcon kind={kind} id={item.id} color={hex ?? paint} className="h-12 w-12" />
-                      <span className="text-sm leading-tight text-cream">{item.name}</span>
+                      <span className="text-sm leading-tight text-cream">{t(item.name)}</span>
                       <span className="flex items-center gap-1 text-xs leading-4">
                         {worn ? (
                           <span className="flex items-center gap-1 text-leaf">
-                            <CheckIcon /> Wearing
+                            <CheckIcon /> {t("Wearing")}
                           </span>
                         ) : owned.has(item.id) ? (
-                          "Owned"
+                          t("Owned")
                         ) : item.goal ? (
-                          <span className="text-[#ffe08a]">🏆 {progressOf(item.goal, profile.feats)}</span>
+                          <span className="text-[#ffe08a]">🏆 {progressText(t, item.goal, profile.feats)}</span>
                         ) : (
                           <>
                             <CoinIcon /> <span className="text-ember">{item.price}</span>
@@ -201,17 +206,21 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
               onClick={confirm}
             >
               {isWorn ? (
-                `Wearing ${picked.name}`
+                t("Wearing {name}", { name })
               ) : isOwned ? (
-                `Wear ${picked.name}`
+                t("Wear {name}", { name })
               ) : goal ? (
-                goal.feat === "wins" ? `Win ${left} more ${left === 1 ? "game" : "games"}` : `Be MVP ${left} more ${left === 1 ? "time" : "times"}`
+                goal.feat === "wins" ? (
+                  left === 1 ? t("Win {n} more game", { n: left }) : t("Win {n} more games", { n: left })
+                ) : left === 1 ? (
+                  t("Be MVP {n} more time", { n: left })
+                ) : (
+                  t("Be MVP {n} more times", { n: left })
+                )
               ) : missing > 0 ? (
-                `${missing} more ${missing === 1 ? "coin" : "coins"} needed`
+                missing === 1 ? t("{n} more coin needed", { n: missing }) : t("{n} more coins needed", { n: missing })
               ) : (
-                <>
-                  Buy {picked.name} for <CoinIcon /> {picked.price}
-                </>
+                t.rich("Buy {name} for {price}", { name, price: <><CoinIcon /> {picked.price}</> })
               )}
             </button>
           </div>

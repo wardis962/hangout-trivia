@@ -2,16 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { RunRoundView } from "@/shared/board";
+import { useT } from "@/lib/i18n";
 import { play } from "@/lib/sound";
 import { ZONE_COLORS, ZONE_LETTERS } from "@/components/modes/zones";
 import Splash from "@/components/ui/Splash";
-import { LOOK, Mascot, Verdict, type RoundProps } from "./shared";
+import { LOOK, Mascot, Verdict, keyOf, type RoundProps } from "./shared";
 
 /** What is picked but not confirmed yet goes out just before the time is up. */
 const SEND_EARLY_MS = 150;
 
 /** Four floors over the fire. Pick one, then once more to jump on it. */
 export default function RunRound({ view, teams, act }: RoundProps<RunRoundView>) {
+  const t = useT();
   const { stage, team, choices, fallen, chosen, correct } = view;
   const open = stage === "answer" || stage === "steal";
   const [pick, setPick] = useState<{ stage: string; choice: number } | null>(null);
@@ -43,7 +45,7 @@ export default function RunRound({ view, teams, act }: RoundProps<RunRoundView>)
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      const at = Math.max("abcd".indexOf(e.key.toLowerCase()), "1234".indexOf(e.key));
+      const at = Math.max("abcd".indexOf(keyOf(e)), "1234".indexOf(e.key));
       if (at >= 0) choose(at);
       else if (e.key === "Enter" && picked !== null && !(e.target instanceof HTMLButtonElement)) choose(picked);
     };
@@ -53,7 +55,7 @@ export default function RunRound({ view, teams, act }: RoundProps<RunRoundView>)
 
   return (
     <>
-      <h2 className="anim-pop shrink-0 px-2 text-center text-[clamp(1.5rem,5.4vh,3.6rem)] leading-tight font-extrabold text-balance">{view.prompt}</h2>
+      <h2 className="anim-pop shrink-0 px-2 text-center text-[clamp(1.5rem,5.4vh,3.6rem)] leading-tight font-extrabold text-balance rtl:leading-snug">{view.prompt}</h2>
       <div className="mx-auto grid min-h-0 w-full max-w-6xl flex-1 grid-cols-2 grid-rows-2 gap-3 rounded-3xl bg-[radial-gradient(closest-side,rgb(255_90_31/0.45),rgb(26_10_8/0.85))] p-3">
         {choices.map((text, i) => {
           const fell = fallen.find((f) => f.choice === i);
@@ -84,14 +86,14 @@ export default function RunRound({ view, teams, act }: RoundProps<RunRoundView>)
                   </span>
                 )}
                 {here && open && (
-                  <span className={`absolute -top-3 right-4 rounded-full px-3 text-base font-extrabold text-night ${LOOK[team].bg}`}>Again to jump!</span>
+                  <span className={`absolute -top-3 end-4 rounded-full px-3 text-base font-extrabold text-night ${LOOK[team].bg}`}>{t("Again to jump!")}</span>
                 )}
               </button>
             </div>
           );
         })}
       </div>
-      {stage === "drop" && <Splash key="steal" text="Steal it!" sub={`${teams[team].name}, your chance`} tone={LOOK[team].tone} delay={1} />}
+      {stage === "drop" && <Splash key="steal" text={t("Steal it!")} sub={t("{team}, your chance", { team: teams[team].name })} tone={LOOK[team].tone} delay={1} />}
       {view.result && <Verdict result={view.result} teams={teams} act={act} />}
     </>
   );

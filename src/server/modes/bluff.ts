@@ -2,6 +2,7 @@ import { FOOL_POINTS, TRUTH_POINTS, truthDelay } from "../../shared/bluff";
 import { teamOf, type Teams } from "../../shared/teamMatch";
 import { ANSWER_MAX_LENGTH } from "../../shared/types";
 import { BLUFFS, type BluffQuestion } from "../data/bluffQuestions";
+import { inLang } from "../data/inLang";
 import { freshestFirst } from "../questionHistory";
 import { looseKey, normalize, withinOneEdit } from "./answerMatching";
 import { shuffled } from "../shuffle";
@@ -48,14 +49,15 @@ interface State {
   scores: Map<string, number>;
 }
 
-export const bluffKey = (q: BluffQuestion): string => `bluff:${q.prompt}`;
+export const bluffKey = (q: BluffQuestion): string => `bluff:${q.key ?? q.prompt}`;
 
 /** Everything on the list gets the same look, so capitals, articles and full stops give nothing away. */
 export function tidy(text: string): string {
   const plain = text
+    .replace(/[\u064b-\u065f\u0670\u0640]/g, "")
     .replace(/\s+/g, " ")
     .trim()
-    .replace(/^["'“”‘’]+|["'“”‘’.!?,;:]+$/g, "")
+    .replace(/^["'“”‘’«»]+|["'“”‘’«».!?,;:؟،؛]+$/g, "")
     .trim();
   return (plain.replace(/^(a|an|the) (?=\S)/i, "") || plain).toUpperCase();
 }
@@ -141,7 +143,7 @@ export const bluff: GameModeHandler<State, unknown> = {
     const blank: State = {
       playerIds,
       teams: options.teams ?? null,
-      questions: freshestFirst(shuffled(BLUFFS), bluffKey, history).slice(0, options.short ? SHORT_ROUNDS : ROUNDS),
+      questions: freshestFirst(shuffled(inLang(BLUFFS, options.lang)), bluffKey, history).slice(0, options.short ? SHORT_ROUNDS : ROUNDS),
       index: 0,
       stage: "write",
       deadline: 0,

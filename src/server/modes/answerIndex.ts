@@ -2,6 +2,7 @@
 // Stricter than answerMatching.ts, because here a wrong guess would hand out points.
 import { TIER_ORDER, type RareTier } from "../../shared/throughTheRoof";
 import type { RarePrompt } from "../data/rare/types";
+import { foldArabic, withoutAl } from "./arabic";
 
 export interface RareAnswer {
   name: string;
@@ -23,22 +24,17 @@ const MAX_OPTIONS = 3;
 
 /** Lower case words without accents or signs. "Hershey's" stays one word, and Arabic letters with several forms become one. */
 export function wordsOf(text: string): string[] {
-  return text
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640]/g, "")
+  return foldArabic(text.normalize("NFKD"))
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/['’‘`´ʼʿʾ.]/g, "")
-    .replace(/[أإآٱ]/g, "ا")
-    .replace(/ة/g, "ه")
-    .replace(/ى/g, "ي")
     .replace(/ß/g, "ss")
     .replace(/ø/g, "o")
     .replace(/ł/g, "l")
     .replace(/æ/g, "ae")
     .replace(/ı/g, "i")
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
     .split(/[^a-z0-9\u0621-\u064a]+/)
-    .map((w) => (/^ال[\u0621-\u064a]{3,}$/.test(w) ? w.slice(2) : w))
+    .map(withoutAl)
     .filter(Boolean);
 }
 
@@ -115,7 +111,7 @@ export function buildIndex(prompt: RarePrompt): AnswerIndex {
   const answers = answersOf(prompt);
   const rank = (a: RareAnswer): number => TIER_ORDER.indexOf(a.tier);
   /** "Cheddar cheese" and "Cheddar" are the same when the question is about cheese. */
-  const topic = new Set(wordsOf(prompt.prompt).flatMap((w) => [w, singular(w), `${w}s`]));
+  const topic = new Set(wordsOf(`${prompt.prompt} ${prompt.key ?? ""}`).flatMap((w) => [w, singular(w), `${w}s`]));
   const offTopic = (words: readonly string[]): string => {
     const rest = words.filter((w) => !topic.has(w));
     return rest.length > 0 && rest.length < words.length ? keyOf(rest) : "";

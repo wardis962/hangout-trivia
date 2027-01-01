@@ -2,6 +2,7 @@
 // Never put anything here that gives an answer away before the reveal.
 
 import { RUN_FOR_IT } from "./arena";
+import type { Lang } from "./lang";
 import { HOW_MUCH } from "./howMuch";
 import type { TeamId } from "./teamMatch";
 import { THROUGH_THE_ROOF, type RareTier } from "./throughTheRoof";
@@ -43,6 +44,8 @@ export interface BoardSetup {
   playerId: string;
   teams: ByTeam<BoardTeam>;
   length: "short" | "full";
+  /** Of the questions. English when it is missing. */
+  lang?: Lang;
 }
 
 export interface TileResult {

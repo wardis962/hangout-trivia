@@ -16,7 +16,8 @@ export default function Label({ position, children }: { position: [number, numbe
     <Html
       center
       position={position}
-      style={{ pointerEvents: "none" }}
+      // Without `left`, a page that reads right to left starts it a whole width too far to the left.
+      style={{ pointerEvents: "none", left: 0 }}
       zIndexRange={[5, 0]}
       portal={(layer ?? undefined) as RefObject<HTMLElement> | undefined}
     >

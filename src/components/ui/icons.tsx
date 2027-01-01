@@ -28,9 +28,10 @@ export function SoundOffIcon() {
   );
 }
 
+/** The arrow goes out the way the page reads. */
 export function LeaveIcon() {
   return (
-    <Icon>
+    <Icon className="h-6 w-6 rtl:-scale-x-100">
       <path d="M13 4H6a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 6 20h7M10.5 12H20m-3.5-3.8L20.3 12l-3.8 3.8" />
     </Icon>
   );

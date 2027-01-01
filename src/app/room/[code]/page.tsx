@@ -30,6 +30,9 @@ import Joystick from "@/components/lobby/Joystick";
 import WardrobeDrawer from "@/components/lobby/WardrobeDrawer";
 import { stageSpot } from "@/components/lobby/stage";
 import { useSlaps } from "@/components/lobby/useSlaps";
+import { useTower } from "@/components/tower/useTower";
+import { TOWER_SEATS } from "@/shared/tower";
+import { findColor } from "@/shared/cosmetics";
 import { useLobbyController, type Zone } from "@/components/lobby/useLobbyController";
 import Intermission from "@/components/match/Intermission";
 import MatchStrip from "@/components/match/MatchStrip";
@@ -44,12 +47,17 @@ import RunForIt from "@/components/modes/RunForIt";
 import WhereInJordan from "@/components/modes/WhereInJordan";
 import UseButton from "@/components/lobby/UseButton";
 import { LeaveIcon } from "@/components/ui/icons";
+import LangToggle from "@/components/ui/LangToggle";
+import { setDeviceLang, setRoomLang, translate, useT } from "@/lib/i18n";
+import type { Lang } from "@/shared/lang";
 import SoundToggle from "@/components/ui/SoundToggle";
 import { play } from "@/lib/sound";
 
 // Three.js is browser-only; load it after hydration.
 const LobbyScene = dynamic(() => import("@/components/lobby/LobbyScene"), { ssr: false });
 const ThroughTheRoof = dynamic(() => import("@/components/modes/roof/ThroughTheRoof"), { ssr: false });
+const loadTower = () => import("@/components/tower/Tower");
+const Tower = dynamic(loadTower, { ssr: false });
 const loadPodium = () => import("@/components/podium/PodiumShow");
 const PodiumShow = dynamic(loadPodium, { ssr: false });
 
@@ -163,6 +171,7 @@ function noDuplicatesStage(players: PlayerPublic[], view: NoDuplicatesView): Map
 }
 
 export default function RoomPage() {
+  const t = useT();
   const router = useRouter();
   const params = useParams<{ code: string }>();
   const code = params.code.toUpperCase();
@@ -195,6 +204,7 @@ export default function RoomPage() {
     };
     const onState = (state: RoomState): void => {
       setRoom(state);
+      setRoomLang(state.lang);
       claimPayouts(state.payouts);
       // Forget the finished game, so the next one never flashes old results.
       if (state.phase !== "MODE_ACTIVE") setGame(null);
@@ -210,6 +220,7 @@ export default function RoomPage() {
     else socket.connect();
 
     return () => {
+      setRoomLang(null);
       socket.off("connect", join);
       socket.off("room:state", onState);
       socket.off("mode:state", onGame);
@@ -258,16 +269,22 @@ export default function RoomPage() {
   const onZoneChange = useCallback((next: Zone) => {
     setZone(next);
     if (next !== "wardrobe") setWardrobeOpen(false);
+    // So it is there as soon as somebody sits down.
+    if (next === "tower") loadTower().catch(() => undefined);
   }, []);
   const inArena = room?.phase === "MODE_ACTIVE" && room.selectedModeId === RUN_FOR_IT;
   const arenaView = view?.modeId === RUN_FOR_IT ? view : null;
   const canRun = arenaView?.stage === "ready" || arenaView?.stage === "run";
+  const { view: towerView, born: towerBorn, drop: dropFloor } = useTower(playerId);
+  const tower = inLobby ? towerView : null;
+  const seated = tower?.seats.some((s) => s.playerId === playerId) ?? false;
   const controller = useLobbyController(
     room,
     playerId,
     inLobby || inArena,
     onZoneChange,
     inArena ? { frozen: !canRun } : null,
+    seated,
   );
   const { place } = controller;
   const { acts: slaps, slap } = useSlaps(playerId, inLobby, controller.shove);
@@ -284,20 +301,23 @@ export default function RoomPage() {
     setNotice(null);
     getSocket().emit("leader:openModeSelect", (result) => {
       if (!result.ok) {
-        setNotice(result.error === "PLAYERS_NOT_READY" ? "Waiting for everyone to be ready." : result.error);
+        const t = translate();
+        setNotice(result.error === "PLAYERS_NOT_READY" ? t("Waiting for everyone to be ready.") : t(result.error));
       }
     });
   }, []);
 
   const interact = useCallback((): void => {
+    if (seated) return;
     play("tap");
-    if (zone === "wardrobe") setWardrobeOpen((open) => !open);
+    if (zone === "tower") getSocket().emit("tower:join");
+    else if (zone === "wardrobe") setWardrobeOpen((open) => !open);
     else if (zone === "ready") {
       // The same big button starts the game for the leader and readies everyone else.
       if (isLeader) openModeSelect();
       else getSocket().emit("player:ready", { ready: !myReady });
     }
-  }, [zone, myReady, isLeader, openModeSelect]);
+  }, [zone, seated, myReady, isLeader, openModeSelect]);
 
   // Keyboard shortcut for the Use button.
   useEffect(() => {
@@ -312,16 +332,16 @@ export default function RoomPage() {
   function showMode(modeId: string): void {
     setNotice(null);
     getSocket().emit("leader:selectMode", { modeId }, (picked) => {
-      if (!picked.ok) setNotice(picked.error);
+      if (!picked.ok) setNotice(translate()(picked.error));
     });
   }
 
   function startGame(modeId: string): void {
     const socket = getSocket();
     socket.emit("leader:selectMode", { modeId }, (picked) => {
-      if (!picked.ok) return setNotice(picked.error);
+      if (!picked.ok) return setNotice(translate()(picked.error));
       socket.emit("leader:startMode", (started) => {
-        if (!started.ok) setNotice(started.error);
+        if (!started.ok) setNotice(translate()(started.error));
       });
     });
   }
@@ -331,15 +351,23 @@ export default function RoomPage() {
     getSocket().emit("leader:backToLobby", () => router.push("/teams"));
   }
 
+  /** For everybody in the room, and for the next room of this phone. */
+  function pickLang(lang: Lang): void {
+    setDeviceLang(lang);
+    getSocket().emit("leader:setLang", { lang }, shout);
+  }
+
   function backToLobby(): void {
     setNotice(null);
     getSocket().emit("leader:backToLobby", (result) => {
-      if (!result.ok) setNotice(result.error);
+      if (!result.ok) setNotice(translate()(result.error));
     });
   }
 
   const shout = (result: Ack<null>): void => {
-    if (!result.ok) setNotice(result.error === "TEAM_EMPTY" ? "Both teams need at least one player." : result.error);
+    if (result.ok) return;
+    const t = translate();
+    setNotice(result.error === "TEAM_EMPTY" ? t("Both teams need at least one player.") : t(result.error));
   };
   const next = (): void => void getSocket().emit("mode:next", () => undefined);
 
@@ -349,9 +377,9 @@ export default function RoomPage() {
 
   /** The clipboard API only exists on https and localhost; phones on the LAN use plain http. */
   function copyCode(text: string): void {
-    const done = (): void => setNotice(`Code ${text} copied!`);
+    const done = (): void => setNotice(t("Code {code} copied!", { code: text }));
     if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text).then(done, () => setNotice(`Room code: ${text}`));
+      navigator.clipboard.writeText(text).then(done, () => setNotice(t("Room code: {code}", { code: text })));
       return;
     }
     const area = document.createElement("textarea");
@@ -364,12 +392,12 @@ export default function RoomPage() {
     const ok = document.execCommand("copy");
     area.remove();
     if (ok) done();
-    else setNotice(`Room code: ${text}`);
+    else setNotice(t("Room code: {code}", { code: text }));
   }
 
   function leave(): void {
     // Leaving is for good: a running game does not let anyone back in.
-    if ((room?.phase === "MODE_ACTIVE" || room?.phase === "INTERMISSION") && !window.confirm("Leave this game? You can't rejoin until it ends.")) return;
+    if ((room?.phase === "MODE_ACTIVE" || room?.phase === "INTERMISSION") && !window.confirm(t("Leave this game? You can't rejoin until it ends."))) return;
     getSocket().emit("room:leave");
     router.push("/");
   }
@@ -381,10 +409,10 @@ export default function RoomPage() {
           🚪
         </p>
         <p className="title-pop text-3xl text-ember">
-          {error === "ROOM_NOT_FOUND" ? `Room ${code} doesn't exist` : error === "ROOM_FULL" ? "This room is full" : "This game already started"}
+          {error === "ROOM_NOT_FOUND" ? t("Room {code} doesn't exist", { code }) : error === "ROOM_FULL" ? t("This room is full") : t("This game already started")}
         </p>
         <button className="btn btn-lg" onClick={() => router.push("/")}>
-          Back home
+          {t("Back home")}
         </button>
       </main>
     );
@@ -397,12 +425,13 @@ export default function RoomPage() {
           🛋️
         </p>
         <p className="title-pop text-2xl text-ember">
-          {error === "OFFLINE" ? "Can't reach the game server..." : `Joining ${code}...`}
+          {error === "OFFLINE" ? t("Can't reach the game server...") : t("Joining {code}...", { code })}
         </p>
       </main>
     );
   }
 
+  const colorOf = (id: string): string => findColor(room.players.find((p) => p.playerId === id)?.equipped.color ?? "")?.hex ?? "#ff8a2b";
   const guests = room.players.filter((p) => !p.isLeader);
   const readyCount = guests.filter((p) => p.ready).length;
   const allReady = readyCount === guests.length;
@@ -412,8 +441,9 @@ export default function RoomPage() {
       <header className="z-30 flex items-center gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
         <button
           className="chip shrink-0 bg-night-2/80 text-base"
+          dir="ltr"
           onClick={() => copyCode(room.code)}
-          aria-label={`Room code ${room.code}. Tap to copy.`}
+          aria-label={t("Room code {code}. Tap to copy.", { code: room.code })}
         >
           <span className="text-xs text-muted">#</span>
           <span className="tracking-[0.2em] text-ember">{room.code}</span>
@@ -424,18 +454,19 @@ export default function RoomPage() {
           </span>
         )}
         <span className="flex-1" />
+        {inLobby && isLeader && <LangToggle small onPick={pickLang} />}
         <SoundToggle />
         {inLobby && isLeader && (
           <button className="btn btn-leaf h-11 !px-3 text-sm" onClick={openModeSelect}>
-            ▶ Start
+            {t("▶ Start")}
           </button>
         )}
         {isLeader && !inLobby && room.phase !== "PODIUM" ? (
           <button className="btn btn-ghost h-11 !px-3 text-sm" onClick={backToLobby}>
-            {room.phase === "MODE_SELECT" || room.phase === "TEAMS" ? "Back" : "End"}
+            {room.phase === "MODE_SELECT" || room.phase === "TEAMS" ? t("Back") : t("End")}
           </button>
         ) : (
-          <button className="btn btn-ghost h-11 w-11 !p-0" onClick={leave} aria-label="Leave room">
+          <button className="btn btn-ghost h-11 w-11 !p-0" onClick={leave} aria-label={t("Leave room")}>
             <LeaveIcon />
           </button>
         )}
@@ -447,7 +478,7 @@ export default function RoomPage() {
           className="anim-pop absolute inset-x-0 top-16 z-40 mx-auto w-fit max-w-[90%] rounded-full bg-night-2/90 px-4 py-1.5 text-center text-sm font-bold text-ember shadow-lg"
           role="status"
         >
-          {error === "OFFLINE" ? "Reconnecting..." : notice}
+          {error === "OFFLINE" ? t("Reconnecting...") : notice}
         </p>
       )}
 
@@ -455,7 +486,7 @@ export default function RoomPage() {
         <ModePicker
           modes={room.availableModes}
           selectedId={room.selectedModeId}
-          leaderName={room.players.find((p) => p.isLeader)?.nickname ?? "The leader"}
+          leaderName={room.players.find((p) => p.isLeader)?.nickname ?? t("The leader")}
           isLeader={isLeader}
           onSelect={showMode}
           onStart={startGame}
@@ -571,8 +602,22 @@ export default function RoomPage() {
         />
       )}
 
+      {seated && tower && playerId && (
+        <Tower
+          view={tower}
+          born={towerBorn}
+          players={room.players}
+          playerId={playerId}
+          ready={isLeader ? null : myReady}
+          onDrop={dropFloor}
+          onStart={() => getSocket().emit("tower:start")}
+          onLeave={() => getSocket().emit("tower:leave")}
+          onReady={() => getSocket().emit("player:ready", { ready: !myReady })}
+        />
+      )}
+
       {/* The lounge fills whatever space the panels leave, so the camera frames everyone in view. */}
-      {playerId && profile && !OWN_SCENE.has(view?.modeId ?? "") && !["TEAMS", "INTERMISSION", "PODIUM"].includes(room.phase) && (
+      {playerId && profile && !seated && !OWN_SCENE.has(view?.modeId ?? "") && !["TEAMS", "INTERMISSION", "PODIUM"].includes(room.phase) && (
         <div className={`relative flex-1 ${inLobby ? "-mt-16" : ""} ${room.phase === "MODE_SELECT" ? "min-h-0" : inArena ? "min-h-[180px]" : "min-h-0 [@media(min-height:501px)]:min-h-24 [@media(min-height:701px)]:min-h-[180px]"}`}>
           <LobbyScene
             players={room.players}
@@ -587,21 +632,23 @@ export default function RoomPage() {
               zone: inLobby ? zone : null,
               ready: readyCount + 1,
               total: guests.length + 1,
-              readyLabel: inLobby && guests.length > 0 ? `${readyCount}/${guests.length} ready` : "",
+              readyLabel: inLobby && guests.length > 0 ? t("{n}/{total} ready", { n: readyCount, total: guests.length }) : "",
+              tower,
+              colorOf,
               onUse: inLobby ? interact : () => undefined,
             }}
           />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-night/70 to-transparent" />
           {inLobby && !zone && !wardrobeOpen && (
             <p className="anim-rise pointer-events-none absolute inset-x-0 top-16 z-10 mx-auto w-fit rounded-full bg-night-2/80 px-4 py-1.5 text-center text-sm font-bold text-cream/90">
-              {isLeader ? "Walk to the coffee table to start" : "Walk to the coffee table to get ready"}
+              {isLeader ? t("Walk to the coffee table to start") : t("Walk to the coffee table to get ready")}
             </p>
           )}
           {(inLobby || (inArena && arenaView?.stage !== "results")) && (
             <Joystick onChange={controller.setJoystick} seeThrough={inArena} />
           )}
           {inLobby && zone && !wardrobeOpen && (
-            <UseButton zone={zone} isLeader={isLeader} ready={myReady} waiting={guests.length - readyCount} onUse={interact} />
+            <UseButton zone={zone} seated={tower?.seats.length ?? 0} seats={TOWER_SEATS} isLeader={isLeader} ready={myReady} waiting={guests.length - readyCount} onUse={interact} />
           )}
           {inLobby && wardrobeOpen && (
             <WardrobeDrawer profile={profile} onEquip={equip} onClose={() => setWardrobeOpen(false)} />

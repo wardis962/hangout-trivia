@@ -5,7 +5,7 @@ import { BOARD_GAMES, TILE_VALUES, type BoardAction, type BoardGameId, type Boar
 import { otherTeam } from "../src/shared/teamMatch";
 import type { Ack, ClientToServerEvents, ServerToClientEvents } from "../src/shared/types";
 import { act, newBoard, resultOf, tick, viewOf, type Board } from "../src/server/board/game";
-import { choicesFor, hasQuestions, listsFor, numbersFor, placesFor, raresFor } from "../src/server/board/draw";
+import { EASY_LISTS, HARD_LISTS, choicesFor, hasQuestions, listsFor, numbersFor, placesFor, raresFor } from "../src/server/board/draw";
 import { NUMBER_QUESTIONS } from "../src/server/data/howMuchQuestions";
 import { PROMPTS } from "../src/server/data/listPrompts";
 import { PLACES } from "../src/server/data/places";
@@ -55,7 +55,7 @@ function questionChecks(): void {
   }
   const all = <T>(pick: (v: (typeof TILE_VALUES)[number]) => readonly T[]): number => new Set(TILE_VALUES.flatMap((v) => [...pick(v)])).size;
   check("no question is left out", all(choicesFor) === CHOICE_QUESTIONS.length && all(placesFor) === PLACES.length && all(numbersFor) === NUMBER_QUESTIONS.length && all(listsFor) === PROMPTS.length);
-  check("harder lists are shorter", Math.min(...listsFor(200).map((l) => l.answers.length)) >= Math.max(...listsFor(600).map((l) => l.answers.length)));
+  check("every easy and hard list exists", listsFor(200).length === EASY_LISTS.size && listsFor(600).length === HARD_LISTS.size);
 }
 
 function boardChecks(): void {

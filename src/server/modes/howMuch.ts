@@ -1,5 +1,7 @@
 import { CLOSEST_BONUS, EXACT_BONUS, HOW_MUCH, MAX_POINTS, distance, parseGuess, pointsFor } from "../../shared/howMuch";
+import type { Lang } from "../../shared/lang";
 import { NUMBER_QUESTIONS, type NumberQuestion } from "../data/howMuchQuestions";
+import { inLang } from "../data/inLang";
 import { freshestFirst, type Seen } from "../questionHistory";
 import { shuffled } from "../shuffle";
 import { NEXT, allWantNext, type GameModeHandler } from "./types";
@@ -38,14 +40,14 @@ interface State {
   scores: ReadonlyMap<string, number>;
 }
 
-export const questionKey = (question: NumberQuestion): string => `much:${question.prompt}`;
+export const questionKey = (question: NumberQuestion): string => `much:${question.key ?? question.prompt}`;
 
-function pickQuestions(history: readonly Seen[], short: boolean): NumberQuestion[] {
+function pickQuestions(history: readonly Seen[], short: boolean, lang?: Lang): NumberQuestion[] {
   const picked: NumberQuestion[] = [];
   let years = 0;
   const [nearbyRounds, worldRounds] = short ? [SHORT_NEARBY_ROUNDS, SHORT_WORLD_ROUNDS] : [NEARBY_ROUNDS, WORLD_ROUNDS];
   for (const [nearby, count] of [[true, nearbyRounds], [false, worldRounds]] as const) {
-    const pool = freshestFirst(shuffled(NUMBER_QUESTIONS.filter((q) => q.nearby === nearby)), questionKey, history);
+    const pool = freshestFirst(shuffled(inLang(NUMBER_QUESTIONS, lang).filter((q) => q.nearby === nearby)), questionKey, history);
     const full = picked.length + count;
     for (const question of pool) {
       if (picked.length === full) break;
@@ -85,7 +87,7 @@ export const howMuch: GameModeHandler<State, unknown> = {
     const playerIds = players.map((p) => p.playerId);
     return {
       playerIds,
-      questions: pickQuestions(history, options.short === true),
+      questions: pickQuestions(history, options.short === true, options.lang),
       index: 0,
       stage: "guess",
       deadline: nowMs + GUESS_MS,

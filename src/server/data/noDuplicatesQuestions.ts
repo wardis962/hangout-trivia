@@ -2,6 +2,8 @@
 // Each answer is "Canonical|alias|alias".
 
 export interface OpenQuestion {
+  /** What it is remembered by, in a translation: the English prompt. */
+  key?: string;
   prompt: string;
   /** Optional: "Canonical|alias" entries, only used to treat aliases as the same answer. */
   answers?: readonly string[];
@@ -299,6 +301,75 @@ const PROMPTS: readonly string[] = [
   "Name something you would bring to a picnic",
   "Name a reason to be late",
   "Name something you would do if you were invisible",
+  // Guests and family
+  "Name something you hide when guests come",
+  "Name something you offer a guest",
+  "Name something people say when they leave a visit, but stay another hour",
+  "Name something your mother always tells you",
+  "Name something your grandmother always has at home",
+  "Name something brothers and sisters fight over",
+  "Name a question relatives always ask you",
+  "Name something parents say no to",
+  "Name something kids do when their parents are not home",
+  "Name something a baby does all day",
+  "Name something you borrow from a neighbor",
+  "Name something you hear from the neighbors",
+  // Little disasters
+  "Name the first thing you do when the power goes out",
+  "Name something you do when the water runs out at home",
+  "Name something you do when your phone is at 1 percent",
+  "Name something you always forget when you leave the house",
+  "Name something you would save first if your house was on fire",
+  "Name something that can ruin a wedding",
+  "Name something that can ruin a picnic",
+  "Name something you do when you can't fall asleep",
+  "Name something you do when you have a cold",
+  "Name something you never want to find in your food",
+  "Name something you never want to step on with bare feet",
+  "Name something you do when you forget someone's name",
+  "Name something that breaks easily",
+  "Name something people drop all the time",
+  // Out and about
+  "Name something drivers do that makes everyone angry",
+  "Name something you do when you are stuck in traffic",
+  "Name something you always find in a car",
+  "Name something a taxi driver talks about",
+  "Name something people sell at a traffic light",
+  "Name something you do at the Dead Sea",
+  "Name something tourists do in Jordan",
+  "Name something you need for a barbecue",
+  "Name something you need for a night in the desert",
+  "Name something you do on a long bus ride",
+  "Name something you hear at a market",
+  "Name something you do before you take a selfie",
+  "Name something people do at the cinema that annoys you",
+  "Name something you find at a hairdresser's",
+  "Name something you find in a hospital",
+  "Name something you ride at an amusement park",
+  "Name something you do in the first snow of the winter",
+  "Name something people take from a hotel",
+  // People and habits
+  "Name a small lie everybody tells",
+  "Name something you say when you answer the phone",
+  "Name a reason to leave a WhatsApp group",
+  "Name something people promise on New Year's Eve",
+  "Name something people collect",
+  "Name something people are proud of",
+  "Name something you do secretly at work",
+  "Name something a football fan does when the team loses",
+  "Name a reason to call the police",
+  "Name something you can do with one hand",
+  "Name something you do with your eyes closed",
+  "Name something that makes you cry",
+  "Name something that takes a lot of patience",
+  "Name something you were not allowed to do as a child",
+  // Just imagine
+  "Name something you would do if you were king for a day",
+  "Name something you would ask an alien",
+  "Name something your cat thinks about",
+  "Name a job you would never do",
+  "Name something a robot should do for you",
+  "Name something that did not exist 100 years ago",
 ];
 
 export const QUESTIONS: readonly OpenQuestion[] = [

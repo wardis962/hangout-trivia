@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { IcosahedronGeometry, Material, Mesh, type Group } from "three";
+import { msg, useT } from "@/lib/i18n";
 import { SLAP_REACH } from "@/shared/slap";
 import type { PlayerPublic } from "@/shared/types";
 import CharacterModel from "./characters";
@@ -67,8 +68,8 @@ const BUBBLE_TONES = {
 
 const SLAP_BUBBLES: Record<SlapAct["role"], { text: string; tone: Performance["tone"] } | null> = {
   slap: null,
-  miss: { text: "Too far!", tone: "neutral" },
-  slapped: { text: "OUCH!", tone: "bad" },
+  miss: { text: msg("Too far!"), tone: "neutral" },
+  slapped: { text: msg("OUCH!"), tone: "bad" },
 };
 
 /** The glove comes round from one side to the other in this many seconds. */
@@ -80,10 +81,12 @@ interface AvatarProps {
   controller: LobbyController;
   performance?: Performance;
   slap?: SlapAct;
+  /** Sitting at the low table, `h` above the floor, looking at `turn`. */
+  seat?: { x: number; y: number; h: number; turn: number };
   onSlap?: (playerId: string) => void;
 }
 
-export default function Avatar({ player, isMe, controller, performance, slap, onSlap }: AvatarProps) {
+export default function Avatar({ player, isMe, controller, performance, slap, seat, onSlap }: AvatarProps) {
   const groupRef = useRef<Group>(null);
   const bodyRef = useRef<Group>(null);
   const placedRef = useRef(false);
@@ -100,7 +103,10 @@ export default function Avatar({ player, isMe, controller, performance, slap, on
   /** The hand next to the name of anybody I can reach. */
   const handRef = useRef<HTMLSpanElement>(null);
   const slapRef = useRef({ id: 0, at: 0 });
-  const bubble = performance ? performance.bubble && { text: performance.bubble, tone: performance.tone } : slap ? SLAP_BUBBLES[slap.role] : null;
+  const t = useT();
+  const slapped = slap ? SLAP_BUBBLES[slap.role] : null;
+  // What people do in a game may be their own words, so only the slaps are translated here.
+  const bubble = performance ? performance.bubble && { text: performance.bubble, tone: performance.tone } : slapped && { ...slapped, text: t(slapped.text) };
 
   const shadowRef = useRef<Mesh>(null);
   const tagRef = useRef<Group>(null);
@@ -113,7 +119,7 @@ export default function Avatar({ player, isMe, controller, performance, slap, on
     const body = bodyRef.current;
     if (!group || !body) return;
     const target =
-      performance?.spot ?? (isMe ? controller.myPosRef.current : controller.targetsRef.current.get(player.playerId));
+      performance?.spot ?? seat ?? (isMe ? controller.myPosRef.current : controller.targetsRef.current.get(player.playerId));
     if (!target) return;
     if (fateRef.current.kind !== fate) {
       fateRef.current = { kind: fate, at: clock.elapsedTime };
@@ -130,7 +136,7 @@ export default function Avatar({ player, isMe, controller, performance, slap, on
     }
     // Others are smoothed toward the latest ~12 Hz server position; my own avatar is exact.
     // Walking to the stage is smoothed for everyone, so it reads as a walk.
-    const k = performance?.spot ? 1 - Math.exp(-5 * dt) : isMe ? 1 : 1 - Math.exp(-12 * dt);
+    const k = performance?.spot || seat ? 1 - Math.exp(-5 * dt) : isMe ? 1 : 1 - Math.exp(-12 * dt);
     group.position.x += (target.x - prevX) * k;
     group.position.z += (target.y - prevZ) * k;
 
@@ -145,6 +151,8 @@ export default function Avatar({ player, isMe, controller, performance, slap, on
     }
     body.position.y = 0;
     body.position.z = 0;
+    // Up onto the cushion once they are close to it.
+    if (seat) body.position.y = seat.h * Math.max(0, 1 - Math.hypot(seat.x - group.position.x, seat.y - group.position.z) * 1.5);
 
     const seen = seenRef.current;
     if (seen.look !== look) spinRef.current = 1;
@@ -159,6 +167,7 @@ export default function Avatar({ player, isMe, controller, performance, slap, on
       body.rotation.y = spinRef.current * Math.PI * 4; // two turns, ending facing the camera
     }
     if (performance && !moving) body.rotation.y *= 1 - Math.min(1, dt * 8); // face the camera
+    if (seat && !moving) body.rotation.y += Math.atan2(Math.sin(seat.turn - body.rotation.y), Math.cos(seat.turn - body.rotation.y)) * Math.min(1, dt * 8);
 
     let pose = performance?.pose ?? "idle";
     let size = 1;
@@ -303,11 +312,11 @@ export default function Avatar({ player, isMe, controller, performance, slap, on
               isMe ? "bg-ember text-night" : "bg-night/75 text-cream"
             } ${player.connected ? "" : "opacity-50"}`}
           >
-            {!performance && player.ready && <span className={`mr-1 ${isMe ? "" : "text-leaf"}`}>✓</span>}
+            {!performance && player.ready && <span className={`me-1 ${isMe ? "" : "text-leaf"}`}>✓</span>}
             {/* In a game everyone stands close together, so long names have to give way. */}
             <span className={performance ? "max-w-16 truncate" : ""}>{player.nickname}</span>
-            {onSlap && !isMe && player.connected && <span ref={handRef} className="ml-1" style={{ display: "none" }} aria-hidden>🖐️</span>}
-            {performance?.badge && <span className="ml-1">{performance.badge}</span>}
+            {onSlap && !isMe && player.connected && <span ref={handRef} className="ms-1" style={{ display: "none" }} aria-hidden>🖐️</span>}
+            {performance?.badge && <span className="ms-1">{performance.badge}</span>}
           </span>
         </Label>
       </group>

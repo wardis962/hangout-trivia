@@ -1,4 +1,5 @@
 // The poster and icon of How Much? in the game picker: a ruler to stand on, and the spot everyone is looking for.
+import { useT } from "@/lib/i18n";
 import { CREAM, Cushion, EMBER, INK, LEAF, LILAC, TEAM_A } from "./artKit";
 
 const WOOD = "#ffcf87";
@@ -17,6 +18,7 @@ function Guess({ x, y, text, width }: { x: number; y: number; text: string; widt
 
 /** Drawn in a 320 x 150 box, cropped evenly when the space has another shape. */
 export function HowMuchPoster() {
+  const t = useT();
   return (
     <>
       <rect width={320} height={150} fill="#8a4a17" />
@@ -30,8 +32,8 @@ export function HowMuchPoster() {
       <Cushion x={60} y={89} color={TEAM_A} mood="glum" size={0.88} tilt={-4} />
       <Cushion x={160} y={86} color={EMBER} size={1.02} />
       <Cushion x={262} y={89} color={LILAC} mood="scared" size={0.88} tilt={6} />
-      <Guess x={60} y={50} text="7?" width={22} />
-      <Guess x={258} y={50} text="9,999?" width={56} />
+      <Guess x={60} y={50} text={t("{n}?", { n: "7" })} width={22} />
+      <Guess x={258} y={50} text={t("{n}?", { n: "9,999" })} width={56} />
       <path d="m160 118 15 24h-30Z" fill={LEAF} stroke={INK} strokeWidth={3} strokeLinejoin="round" />
       <g transform="translate(160 45)">
         <rect x={-31} y={-19} width={62} height={34} rx={11} fill={LEAF} />

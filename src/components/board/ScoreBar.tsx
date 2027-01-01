@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { HELPERS, type BoardView } from "@/shared/board";
 import type { TeamId } from "@/shared/teamMatch";
+import { useT } from "@/lib/i18n";
 import { play } from "@/lib/sound";
 import { HELPER_LOOK, LOOK, Mascot } from "./shared";
 
@@ -36,6 +37,7 @@ function useCounter(value: number): number {
 }
 
 function Panel({ team, view }: { team: TeamId; view: BoardView }) {
+  const t = useT();
   const look = LOOK[team];
   const shown = useCounter(view.scores[team]);
   const active = view.stage !== "over" && (view.round ? view.round.team : view.turn) === team && view.round?.stage !== "reveal";
@@ -48,19 +50,19 @@ function Panel({ team, view }: { team: TeamId; view: BoardView }) {
     >
       <Mascot team={team} teams={view.teams} className={`h-16 w-16 [@media(max-height:480px)]:h-11 [@media(max-height:480px)]:w-11 ${active ? "anim-bob" : ""}`} />
       <div className="min-w-0 flex-1">
-        <p className={`truncate text-xl leading-tight font-extrabold ${look.text}`}><bdi>{view.teams[team].name}</bdi></p>
+        <p className={`truncate text-xl leading-tight font-extrabold rtl:leading-normal ${look.text}`}><bdi>{view.teams[team].name}</bdi></p>
         <div className={`flex items-center gap-2 ${team === "B" ? "flex-row-reverse" : ""}`}>
-          <span className="title-pop text-4xl leading-none tabular-nums">{shown}</span>
+          <span className="title-pop text-4xl leading-none tabular-nums" dir="ltr">{shown}</span>
           {HELPERS.map((h) => (
-            <span key={h} title={HELPER_LOOK[h].how} className={`rounded-lg px-1.5 text-sm font-extrabold ${view.helpers[team].includes(h) ? "bg-ember text-night" : "bg-black/30 text-muted line-through opacity-50"}`}>
-              {HELPER_LOOK[h].short}
+            <span key={h} title={t(HELPER_LOOK[h].how)} className={`rounded-lg px-1.5 text-sm font-extrabold ${view.helpers[team].includes(h) ? "bg-ember text-night" : "bg-black/30 text-muted line-through opacity-50"}`}>
+              {t(HELPER_LOOK[h].short)}
             </span>
           ))}
         </div>
       </div>
       {!!last && (
         // A new tile is a new change of score, even if it is the same number.
-        <span key={view.tile} className={`bd-gain title-pop pointer-events-none absolute top-2 z-30 text-5xl leading-none [@media(max-height:480px)]:text-3xl ${team === "B" ? "left-8" : "right-8"} ${last > 0 ? look.text : "text-rug"}`} aria-hidden>
+        <span key={view.tile} dir="ltr" className={`bd-gain title-pop pointer-events-none absolute top-2 z-30 text-5xl leading-none [@media(max-height:480px)]:text-3xl ${(team === "B") === (t.lang === "en") ? "left-8" : "right-8"} ${last > 0 ? look.text : "text-rug"}`} aria-hidden>
           {last > 0 ? `+${last}` : last}
         </span>
       )}

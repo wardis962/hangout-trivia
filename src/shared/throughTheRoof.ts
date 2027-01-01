@@ -41,9 +41,11 @@ export interface Flight {
 const SQUASH = 0.75;
 /** From one floor to the next. */
 const CLIMB = 0.38;
-/** The camera only stays where somebody stays. */
-const LOOK = 1;
+/** The camera only stays where somebody stays, and longer the rarer their answer is. By floor. */
+const LOOK = [0.8, 0.8, 1.4, 1.65, 1];
 const PASS = 0.15;
+/** From bursting through the floor to standing on it. Rare answers get a real show. */
+export const AIR = [0.65, 0.65, 1.1, 1.4, 0.65];
 
 /** Which floor a tier ends on. Without a right answer the springs do nothing. */
 export const floorOf = (tier: RareTier | null): number => (tier ? TIER_ORDER.indexOf(tier) : 0);
@@ -55,12 +57,12 @@ export function flightOf(tiers: readonly (RareTier | null)[]): Flight {
   const stops: FloorStop[] = [];
   let at = SQUASH;
   for (let floor = 0; floor <= top; floor++) {
-    const leaveAt = at + (floors.includes(floor) ? LOOK : PASS);
+    const leaveAt = at + (floors.includes(floor) ? LOOK[floor] : PASS);
     stops.push({ burstAt: at, leaveAt });
     at = leaveAt + CLIMB;
   }
-  return { stops, endAt: stops[top].burstAt + LOOK };
+  return { stops, endAt: stops[top].burstAt + LOOK[top] };
 }
 
 /** Seconds until somebody with this tier has landed. */
-export const landsAt = (flight: Flight, tier: RareTier | null): number => flight.stops[floorOf(tier)].burstAt + 0.65;
+export const landsAt = (flight: Flight, tier: RareTier | null): number => flight.stops[floorOf(tier)].burstAt + AIR[floorOf(tier)];

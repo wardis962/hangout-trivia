@@ -65,7 +65,7 @@ function finjan(k: Kit, at: Vec3): void {
   k.disc(0.047, { at: [at[0], at[1] + 0.06, at[2]], turn: [-Math.PI / 2, 0, 0], color: "#7a4a1c" }, 12);
 }
 
-/** Big brass tray on folding legs, set for guests. */
+/** Big brass tray on folding legs, with cups for whoever plays. */
 export function coffeeTray(k: Kit): void {
   for (const [sx, sz] of FEET) k.tube(0.03, 0.03, 0.5, { at: [sx * 0.24, 0.22, sz * 0.24], turn: [sz * 0.35, 0, -sx * 0.35], color: DARK_OAK }, 7);
   k.spin([[0, 0.42], [0.54, 0.42], [0.6, 0.47], [0.62, 0.5], [0.58, 0.48], [0.53, 0.445], [0, 0.445]], { color: BRASS, top: PALE_BRASS }, 36);
@@ -76,17 +76,8 @@ export function coffeeTray(k: Kit): void {
     const a = (i / 16) * Math.PI * 2;
     k.floorRect(0.05, 0.05, 0, { at: [Math.cos(a) * 0.38, 0.449, Math.sin(a) * 0.38], turn: [0, Math.PI / 4 - a, 0], color: "#b98330" });
   }
-  const top = 0.448;
-  dallah(k, [-0.1, top, -0.16], 0.5);
-  for (const [x, z] of [[0.24, 0.18], [0.36, 0.0], [0.08, 0.3], [-0.42, 0.16]]) finjan(k, [x, top, z]);
-  // Dates.
-  k.spin([[0, 0], [0.1, 0], [0.17, 0.05], [0.18, 0.06]], { at: [-0.18, top, 0.26], color: "#2f6b68" }, 18);
-  const random = seeded(12);
-  for (let i = 0; i < 11; i++) {
-    const a = random() * 6.3;
-    const r = Math.sqrt(random()) * 0.11;
-    k.ball(0.034, { at: [-0.18 + Math.cos(a) * r, top + 0.06 + (0.12 - r) * 0.25, 0.26 + Math.sin(a) * r], turn: [0, a * 2, 0], scale: [1.5, 0.9, 0.9], color: i % 3 ? "#5a2a18" : "#7c3d1e" }, 6);
-  }
+  // The middle is free: that is where the tower of the side game stands.
+  for (const [x, z] of [[0.3, 0.4], [0.16, 0.47], [-0.36, 0.34]]) finjan(k, [x, 0.448, z]);
 }
 
 /** Charcoal in a brass pan, with a second pot keeping warm. */

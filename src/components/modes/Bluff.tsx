@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FOOL_POINTS, OPEN_EVERY_MS, TRUTH_POINTS } from "@/shared/bluff";
 import { ANSWER_MAX_LENGTH, type BluffView, type PlayerPublic } from "@/shared/types";
+import { useT } from "@/lib/i18n";
 import { play, vibrate } from "@/lib/sound";
 import { useCountdownTicks } from "@/lib/useCountdownTicks";
 import Splash from "@/components/ui/Splash";
@@ -37,15 +38,16 @@ function useGameSounds(view: BluffView): void {
 
 /** The strange fact, with a hole in it. The truth drops in at the reveal. */
 function Prompt({ view }: { view: BluffView }) {
+  const t = useT();
   const [before, after = ""] = view.prompt.split("____");
   const truth = view.truth !== null ? view.options[view.truth].text : null;
   return (
-    <h2 key={view.round} className="anim-pop text-center text-xl leading-snug font-extrabold text-balance sm:text-2xl">
+    <h2 key={view.round} className="anim-pop text-center text-xl leading-snug font-extrabold text-balance sm:text-2xl rtl:leading-relaxed">
       {before}
       {truth ? (
-        <span className="anim-slam inline-block rounded-lg bg-leaf px-2 text-night">{truth}</span>
+        <span dir="auto" className="anim-slam inline-block rounded-lg bg-leaf px-2 text-night">{truth}</span>
       ) : (
-        <span className="inline-block w-20 border-b-4 border-dashed border-lilac align-baseline" role="img" aria-label="blank" />
+        <span className="inline-block w-20 border-b-4 border-dashed border-lilac align-baseline" role="img" aria-label={t("blank")} />
       )}
       {after}
     </h2>
@@ -53,6 +55,7 @@ function Prompt({ view }: { view: BluffView }) {
 }
 
 function LieForm({ tooTrue, onSubmit }: { tooTrue: boolean; onSubmit: (text: string) => void }) {
+  const t = useT();
   const [text, setText] = useState("");
   // The text that was sent last, so the warning goes away once it is changed.
   const [sent, setSent] = useState("");
@@ -73,25 +76,26 @@ function LieForm({ tooTrue, onSubmit }: { tooTrue: boolean; onSubmit: (text: str
           value={text}
           maxLength={ANSWER_MAX_LENGTH}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Your best lie"
-          aria-label="Your lie"
+          placeholder={t("Your best lie")}
+          aria-label={t("Your lie")}
           autoComplete="off"
           dir="auto"
           enterKeyHint="send"
           autoFocus
         />
         <button className="btn btn-lilac" type="submit" onMouseDown={(e) => e.preventDefault()}>
-          Send
+          {t("Send")}
         </button>
       </div>
       <p className={`text-center text-sm font-bold ${warn ? "text-ember" : "text-muted"}`} role="status">
-        {warn ? "Shhh, that's the real answer! Now write a lie." : "Make it sound real, so your friends pick it."}
+        {warn ? t("Shhh, that's the real answer! Now write a lie.") : t("Make it sound real, so your friends pick it.")}
       </p>
     </form>
   );
 }
 
 function VoteList({ view, onVote }: { view: BluffView; onVote: (option: number) => void }) {
+  const t = useT();
   const voted = view.myVote !== null;
   return (
     <ul className="grid gap-1.5 sm:grid-cols-2">
@@ -103,7 +107,7 @@ function VoteList({ view, onVote }: { view: BluffView; onVote: (option: number) 
               type="button"
               disabled={voted || option.mine}
               onClick={() => onVote(i)}
-              className={`flex min-h-12 w-full items-center justify-between gap-2 rounded-2xl border-[3px] px-3 py-2 text-left font-extrabold transition active:scale-[0.98] ${
+              className={`flex min-h-12 w-full items-center justify-between gap-2 rounded-2xl border-[3px] px-3 py-2 text-start font-extrabold transition active:scale-[0.98] ${
                 chosen ? "border-lilac bg-lilac/25" : "border-cream/10 bg-black/25"
               } ${(voted && !chosen) || option.mine ? "opacity-50" : ""}`}
             >
@@ -111,7 +115,7 @@ function VoteList({ view, onVote }: { view: BluffView; onVote: (option: number) 
                 {option.text}
               </span>
               {(option.mine || chosen) && (
-                <span className="shrink-0 text-xs text-lilac">{option.mine ? "your lie" : "your pick"}</span>
+                <span className="shrink-0 text-xs text-lilac">{option.mine ? t("your lie") : t("your pick")}</span>
               )}
             </button>
           </li>
@@ -123,6 +127,7 @@ function VoteList({ view, onVote }: { view: BluffView; onVote: (option: number) 
 
 /** Who wrote each line and who fell for it, one by one. Lines nobody claims stay a mystery until the truth is out. */
 function Reveal({ view, name }: { view: BluffView; name: (id: string) => string }) {
+  const t = useT();
   const out = view.truth !== null;
   return (
     <>
@@ -132,6 +137,7 @@ function Reveal({ view, name }: { view: BluffView; name: (id: string) => string 
           const ours = option.authorIds.length === 0;
           const by = option.authorIds.map(name).join(" + ");
           const later = { animationDelay: `${300 + i * OPEN_EVERY_MS}ms` };
+          const voters = <bdi className="text-cream">{option.voterIds.map(name).join(t(", "))}</bdi>;
           return (
             <li key={i} className={`rounded-2xl px-3 py-2 ${truth ? "anim-pop bg-leaf/25 ring-[3px] ring-leaf ring-inset" : "bg-black/25"}`}>
               <div className="flex items-baseline justify-between gap-2">
@@ -139,20 +145,24 @@ function Reveal({ view, name }: { view: BluffView; name: (id: string) => string 
                   {option.text}
                 </span>
                 {truth ? (
-                  <span className="shrink-0 text-xs font-extrabold text-leaf">THE TRUTH</span>
+                  <span className="shrink-0 text-xs font-extrabold text-leaf">{t("THE TRUTH")}</span>
                 ) : ours ? (
-                  <span className={`shrink-0 text-xs font-extrabold text-muted ${out ? "anim-pop" : "invisible"}`}>by the game</span>
+                  <span className={`shrink-0 text-xs font-extrabold text-muted ${out ? "anim-pop" : "invisible"}`}>{t("by the game")}</span>
                 ) : (
-                  <span dir="auto" className="anim-pop shrink-0 text-xs font-extrabold text-lilac" style={later}>
-                    by {by}
+                  <span className="anim-pop shrink-0 text-xs font-extrabold text-lilac" style={later}>
+                    {t.rich("by {names}", { names: <bdi>{by}</bdi> })}
                   </span>
                 )}
               </div>
               {option.voterIds.length > 0 && (
-                <p dir="auto" className="anim-pop text-sm font-bold text-muted" style={later}>
-                  {truth ? "Found by " : ours && !out ? "Picked by " : "Fooled "}
-                  <span className="text-cream">{option.voterIds.map(name).join(", ")}</span>
-                  {truth ? ` +${TRUTH_POINTS}` : ours ? "" : `, +${FOOL_POINTS * option.voterIds.length} for ${by}`}
+                <p className="anim-pop text-sm font-bold text-muted" style={later}>
+                  {truth
+                    ? t.rich("Found by {names} +{n}", { names: voters, n: TRUTH_POINTS })
+                    : !ours
+                      ? t.rich("Fooled {names}, +{n} for {by}", { names: voters, n: FOOL_POINTS * option.voterIds.length, by: <bdi>{by}</bdi> })
+                      : out
+                        ? t.rich("Fooled {names}", { names: voters })
+                        : t.rich("Picked by {names}", { names: voters })}
                 </p>
               )}
             </li>
@@ -175,7 +185,8 @@ interface BluffProps {
 }
 
 export default function Bluff({ view, players, playerId, onSubmit, onVote, onNext }: BluffProps) {
-  const name = (id: string): string => (id === playerId ? "you" : (players.find((p) => p.playerId === id)?.nickname ?? "someone who left"));
+  const t = useT();
+  const name = (id: string): string => (id === playerId ? t("you") : (players.find((p) => p.playerId === id)?.nickname ?? t("someone who left")));
   const waiting = view.stage === "write" ? view.myLie === null : view.stage === "vote" && view.myVote === null;
 
   useGameSounds(view);
@@ -188,13 +199,13 @@ export default function Bluff({ view, players, playerId, onSubmit, onVote, onNex
   return (
     <>
       {/* Outside the card: a card with a blur is the box that fixed children are placed in. */}
-      {view.stage === "write" && <Splash key={`round-${view.round}`} text={`Round ${view.round}`} sub="Write a lie" tone="ember" />}
-      {view.stage === "vote" && <Splash key={`vote-${view.round}`} text="Which is true?" tone="ember" />}
+      {view.stage === "write" && <Splash key={`round-${view.round}`} text={t("Round {n}", { n: view.round })} sub={t("Write a lie")} tone="ember" />}
+      {view.stage === "vote" && <Splash key={`vote-${view.round}`} text={t("Which is true?")} tone="ember" />}
       {view.stage === "reveal" && view.truth !== null && (
         <Splash
           key={`reveal-${view.round}`}
-          text={gained > 0 ? `+${gained}` : "Fooled!"}
-          sub={found ? (gained > TRUTH_POINTS ? "Truth found, friends fooled" : "You found the truth") : gained > 0 ? "Your lie worked" : view.myVote === null ? "You didn't pick one" : "That was a lie"}
+          text={gained > 0 ? t("+{n}", { n: gained }) : t("Fooled!")}
+          sub={found ? (gained > TRUTH_POINTS ? t("Truth found, friends fooled") : t("You found the truth")) : gained > 0 ? t("Your lie worked") : view.myVote === null ? t("You didn't pick one") : t("That was a lie")}
           tone={gained > 0 ? "good" : "bad"}
           delay={0.7}
         />
@@ -202,7 +213,7 @@ export default function Bluff({ view, players, playerId, onSubmit, onVote, onNex
       <section className="card z-20 mx-3 flex max-h-[75dvh] flex-col gap-2.5 [@media(max-height:700px)]:gap-1.5 [@media(max-height:500px)]:max-h-none overflow-y-auto p-3 sm:mx-auto sm:w-full sm:max-w-3xl">
         <div className="flex items-center justify-between">
           <span className="chip text-xs">
-            Round {view.round}/{view.totalRounds}
+            {t("Round {n}/{total}", { n: view.round, total: view.totalRounds })}
           </span>
           <span className="chip text-xs text-ember">⭐ {myScore}</span>
         </div>
@@ -215,7 +226,7 @@ export default function Bluff({ view, players, playerId, onSubmit, onVote, onNex
             <LieForm key={view.round} tooTrue={view.tooTrue} onSubmit={onSubmit} />
           ) : (
             <p className="anim-pop rounded-2xl border-[3px] border-lilac/50 bg-lilac/15 px-3 py-3 text-center font-extrabold">
-              Your lie: <span dir="auto" className="text-lilac">{view.myLie}</span>
+              {t.rich("Your lie: {lie}", { lie: <span dir="auto" className="text-lilac">{view.myLie}</span> })}
             </p>
           ))}
         {view.stage === "vote" && <VoteList view={view} onVote={onVote} />}
@@ -231,7 +242,9 @@ export default function Bluff({ view, players, playerId, onSubmit, onVote, onNex
         )}
         {view.stage !== "reveal" && (
           <p className="text-center text-sm font-bold text-muted">
-            {view.doneIds.length}/{view.scores.length} {view.stage === "write" ? "lies ready" : "picked"}
+            {view.stage === "write"
+              ? t("{n}/{total} lies ready", { n: view.doneIds.length, total: view.scores.length })
+              : t("{n}/{total} picked", { n: view.doneIds.length, total: view.scores.length })}
           </p>
         )}
       </section>

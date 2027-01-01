@@ -92,6 +92,8 @@ export const FURNITURE: readonly Furniture[] = [
 
 /** Stations: stand on one to get the "Use" button. */
 export const WARDROBE_ZONE: Rect = { x: -7.4, y: -4.6, halfW: 1.3, halfH: 0.9 };
+/** Around the low table in the majlis, where Tower is played. */
+export const TOWER_ZONE: Rect = { x: -7.05, y: 2.45, halfW: 1.9, halfH: 1.85 };
 /** A ring around the center table, where the big ready button sits. */
 export const READY_ZONE: Rect = { x: 0, y: 0, halfW: 2.7, halfH: 2.1 };
 export const SPAWN_POINT = { x: 0, y: 3.5 };

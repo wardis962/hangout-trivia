@@ -25,6 +25,7 @@ import {
   type MeshBasicMaterial,
   type SpotLight,
 } from "three";
+import { msg, useT } from "@/lib/i18n";
 import { Kit, seeded } from "../lobby/room/kit";
 import { ROW_DEPTH, ROW_RISE, STEP_FRONT, type Cast, type Step, type Vec3 } from "./cast";
 import { clamp01, dentOf, mix, riseOf, smooth, type Script } from "./timeline";
@@ -149,6 +150,9 @@ function stepGeometry(step: Step): BufferGeometry {
   return kit.build();
 }
 
+/** The steps that carry more than a number. */
+const SIGNS: Record<string, string> = { A: msg("A"), B: msg("B"), MVP: msg("MVP") };
+
 /** The number on the front, in the font of the game. */
 function sign(text: string, ink: string, lip: string): CanvasTexture {
   const canvas = document.createElement("canvas");
@@ -173,10 +177,12 @@ function sign(text: string, ink: string, lip: string): CanvasTexture {
 }
 
 function StepBlock({ step, cast, script, clock }: SceneProps & { step: Step }) {
+  const t = useT();
+  const text = t(SIGNS[step.text] ?? step.text);
   const group = useRef<Group>(null);
   const { geometry, texture } = useMemo(
-    () => ({ geometry: stepGeometry(step), texture: sign(step.text, LOOKS[step.look].ink, LOOKS[step.look].lip) }),
-    [step],
+    () => ({ geometry: stepGeometry(step), texture: sign(text, LOOKS[step.look].ink, LOOKS[step.look].lip) }),
+    [step, text],
   );
   useEffect(() => () => {
     geometry.dispose();

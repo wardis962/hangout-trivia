@@ -1,5 +1,6 @@
 import { READ_MS, THROUGH_THE_ROOF, TIERS, flightOf } from "../../shared/throughTheRoof";
 import { ANSWER_MAX_LENGTH } from "../../shared/types";
+import { inLang } from "../data/inLang";
 import { RARE_PROMPTS } from "../data/rare";
 import type { RarePrompt } from "../data/rare/types";
 import { noteMissed } from "../missedAnswers";
@@ -43,7 +44,7 @@ interface State {
   scores: ReadonlyMap<string, number>;
 }
 
-export const rareKey = (p: RarePrompt): string => `rare:${p.prompt}`;
+export const rareKey = (p: RarePrompt): string => `rare:${p.key ?? p.prompt}`;
 
 const indexes = new Map<RarePrompt, AnswerIndex>();
 /** Made once per question, when it is first played. */
@@ -86,7 +87,7 @@ export const throughTheRoof: GameModeHandler<State, unknown> = {
     const playerIds = players.map((p) => p.playerId);
     return {
       playerIds,
-      prompts: freshestFirst(shuffled(RARE_PROMPTS), rareKey, history).slice(0, options.short ? SHORT_ROUNDS : ROUNDS),
+      prompts: freshestFirst(shuffled(inLang(RARE_PROMPTS, options.lang)), rareKey, history).slice(0, options.short ? SHORT_ROUNDS : ROUNDS),
       index: 0,
       stage: "answer",
       deadline: nowMs + ANSWER_MS,
@@ -113,7 +114,7 @@ export const throughTheRoof: GameModeHandler<State, unknown> = {
       const corrected = found.corrected || (before?.options.includes(found.answer) ?? false);
       return { ...state, given: new Map(state.given).set(playerId, { answer: found.answer, corrected }) };
     }
-    if (found.kind === "none") noteMissed(prompt.prompt, text);
+    if (found.kind === "none") noteMissed(prompt.key ?? prompt.prompt, text);
     const next: Try = { text, options: found.kind === "maybe" ? found.options : [], count: (before?.count ?? 0) + 1 };
     return { ...state, tries: new Map(state.tries).set(playerId, next) };
   },

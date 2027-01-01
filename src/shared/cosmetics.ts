@@ -144,11 +144,6 @@ export function levelOf(item: CosmeticItem): Level {
 export const earnedBy = (feats: Feats): string[] =>
   REWARDS.filter((i) => feats[i.goal.feat] >= i.goal.count).map((i) => i.id);
 
-/** "7/10 wins" */
-export function progressOf(goal: NonNullable<CosmeticItem["goal"]>, feats: Feats): string {
-  return `${Math.min(feats[goal.feat], goal.count)}/${goal.count} ${goal.feat === "wins" ? "wins" : "MVPs"}`;
-}
-
 export function findItem(kind: CosmeticKind, id: string): CosmeticItem | undefined {
   return CATALOG[kind].find((i) => i.id === id);
 }

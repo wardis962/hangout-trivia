@@ -8,16 +8,17 @@ import {
   type NoDuplicatesView,
   type PlayerPublic,
 } from "@/shared/types";
+import { msg, useT } from "@/lib/i18n";
 import { play, vibrate } from "@/lib/sound";
 import { useCountdownTicks } from "@/lib/useCountdownTicks";
 import Splash from "@/components/ui/Splash";
 import TimerBar from "./TimerBar";
 
 const VERDICT: Record<AnswerOutcome, { title: string; sub: string; tone: "good" | "bad" | "ember" }> = {
-  unique: { title: "+100!", sub: "Nobody else said it", tone: "good" },
-  duplicate: { title: "Twins!", sub: "Someone said the same", tone: "bad" },
-  invalid: { title: "Rejected", sub: "The leader said no", tone: "bad" },
-  blank: { title: "Too slow!", sub: "No answer this time", tone: "ember" },
+  unique: { title: msg("+100!"), sub: msg("Nobody else said it"), tone: "good" },
+  duplicate: { title: msg("Twins!"), sub: msg("Someone said the same"), tone: "bad" },
+  invalid: { title: msg("Rejected"), sub: msg("The leader said no"), tone: "bad" },
+  blank: { title: msg("Too slow!"), sub: msg("No answer this time"), tone: "ember" },
 };
 
 /** Sounds for what just changed. Silent for the first view, so a rejoin never replays anything. */
@@ -45,11 +46,12 @@ function useGameSounds(view: NoDuplicatesView, playerId: string): void {
 }
 
 function AnswerForm({ locked, onSubmit }: { locked: string | null; onSubmit: (text: string) => void }) {
+  const t = useT();
   const [text, setText] = useState("");
   if (locked !== null) {
     return (
       <p className="anim-pop rounded-2xl border-[3px] border-leaf/50 bg-leaf/15 px-3 py-3 text-center font-extrabold">
-        🔒 Locked in: <span dir="auto" className="text-leaf">{locked}</span>
+        🔒 {t.rich("Locked in: {answer}", { answer: <span dir="auto" className="text-leaf">{locked}</span> })}
       </p>
     );
   }
@@ -66,15 +68,15 @@ function AnswerForm({ locked, onSubmit }: { locked: string | null; onSubmit: (te
         value={text}
         maxLength={ANSWER_MAX_LENGTH}
         onChange={(e) => setText(e.target.value)}
-        placeholder="Something nobody else will say"
-        aria-label="Your answer"
+        placeholder={t("Something nobody else will say")}
+        aria-label={t("Your answer")}
         autoComplete="off"
         dir="auto"
         enterKeyHint="send"
         autoFocus
       />
       <button className="btn btn-leaf" type="submit" onMouseDown={(e) => e.preventDefault()}>
-        Lock in
+        {t("Lock in")}
       </button>
     </form>
   );
@@ -97,7 +99,8 @@ export default function NoDuplicates({
   onSubmit,
   onJudge,
 }: NoDuplicatesProps) {
-  const name = (id: string): string => players.find((p) => p.playerId === id)?.nickname ?? "Left";
+  const t = useT();
+  const name = (id: string): string => players.find((p) => p.playerId === id)?.nickname ?? t("Left");
   const mine = view.reveal.find((r) => r.playerId === playerId);
 
   useGameSounds(view, playerId);
@@ -108,18 +111,18 @@ export default function NoDuplicates({
   return (
     <>
     {/* Outside the card: a card with a blur is the box that fixed children are placed in. */}
-    {view.stage === "answering" && <Splash key={`round-${view.round}`} text={`Round ${view.round}`} tone="ember" />}
+    {view.stage === "answering" && <Splash key={`round-${view.round}`} text={t("Round {n}", { n: view.round })} tone="ember" />}
     {view.stage === "reveal" && mine && (
-      <Splash key={`reveal-${view.round}`} text={VERDICT[mine.outcome].title} sub={VERDICT[mine.outcome].sub} tone={VERDICT[mine.outcome].tone} />
+      <Splash key={`reveal-${view.round}`} text={t(VERDICT[mine.outcome].title)} sub={t(VERDICT[mine.outcome].sub)} tone={VERDICT[mine.outcome].tone} />
     )}
     <section className="card z-20 mx-3 flex max-h-[62dvh] flex-col gap-2.5 overflow-y-auto p-3">
       <div className="flex items-center justify-between">
         <span className="chip text-xs">
-          Round {view.round}/{view.totalRounds}
+          {t("Round {n}/{total}", { n: view.round, total: view.totalRounds })}
         </span>
         <span className="chip text-xs text-ember">⭐ {myScore}</span>
       </div>
-      <h2 key={view.round} className="anim-pop text-center text-2xl leading-tight font-extrabold">
+      <h2 key={view.round} className="anim-pop text-center text-2xl leading-tight font-extrabold rtl:leading-normal">
         {view.prompt}
       </h2>
       <TimerBar key={`${view.round}-${view.stage}`} msLeft={view.msLeft} warn={view.stage === "answering"} />
@@ -127,13 +130,13 @@ export default function NoDuplicates({
         <>
           <AnswerForm key={view.round} locked={view.myAnswer} onSubmit={onSubmit} />
           <p className="text-center text-sm font-bold text-muted">
-            {view.submittedIds.length}/{view.scores.length} locked in
+            {t("{n}/{total} locked in", { n: view.submittedIds.length, total: view.scores.length })}
           </p>
         </>
       ) : view.stage === "judging" ? (
         <div className="flex flex-col gap-2">
           <p className="text-center text-sm font-bold text-muted">
-            {isLeader ? "Tap an answer to reject it, or tap again to allow it." : "The leader is checking the answers..."}
+            {isLeader ? t("Tap an answer to reject it, or tap again to allow it.") : t("The leader is checking the answers...")}
           </p>
           <ul className="flex flex-col gap-1.5">
             {view.judge.map((entry, i) => {
@@ -148,23 +151,23 @@ export default function NoDuplicates({
                       play("tap");
                       onJudge({ kind: "toggle", playerId: entry.playerId });
                     }}
-                    className={`flex w-full items-center justify-between gap-2 rounded-2xl border-[3px] px-3 py-2 text-left transition active:scale-[0.98] ${
+                    className={`flex w-full items-center justify-between gap-2 rounded-2xl border-[3px] px-3 py-2 text-start transition active:scale-[0.98] ${
                       entry.rejected ? "border-rug/60 bg-rug/15" : "border-cream/10 bg-black/25"
                     } ${canJudge ? "" : "cursor-default"}`}
                   >
                     <span className={entry.rejected ? "line-through opacity-60" : ""}>
-                      <span className="text-xs font-bold text-muted">{name(entry.playerId)}: </span>
+                      <span className="text-xs font-bold text-muted"><bdi>{name(entry.playerId)}</bdi>: </span>
                       <strong dir="auto" className="text-lg">
                         {entry.answer}
                       </strong>
                     </span>
                     <span className="shrink-0 text-xs font-extrabold">
                       {entry.rejected ? (
-                        <span className="text-rug">{entry.unlisted ? "not on the list" : "rejected"}</span>
+                        <span className="text-rug">{entry.unlisted ? t("not on the list") : t("rejected")}</span>
                       ) : entry.unlisted ? (
-                        <span className="text-leaf">allowed</span>
+                        <span className="text-leaf">{t("allowed")}</span>
                       ) : entry.sameCount > 0 ? (
-                        <span className="text-ember">twins x{entry.sameCount + 1}</span>
+                        <span className="text-ember">{t("twins x{n}", { n: entry.sameCount + 1 })}</span>
                       ) : null}
                     </span>
                   </button>
@@ -174,7 +177,7 @@ export default function NoDuplicates({
           </ul>
           {isLeader && (
             <button className="btn btn-leaf w-full" onClick={() => onJudge({ kind: "done" })}>
-              Done
+              {t("Done")}
             </button>
           )}
         </div>
@@ -188,13 +191,13 @@ export default function NoDuplicates({
               } ${r.playerId === playerId ? "ring-2 ring-ember" : ""}`}
               style={{ animationDelay: `${i * 120}ms` }}
             >
-              <span className="truncate">
-                <span className="text-xs">{name(r.playerId)}: </span>
+              <span className="truncate rtl:leading-normal">
+                <span className="text-xs"><bdi>{name(r.playerId)}</bdi>: </span>
                 <span dir="auto" className="text-cream">
                   {r.answer || "—"}
                 </span>
               </span>
-              <span className="shrink-0">{r.points > 0 ? `+${r.points}` : r.outcome === "duplicate" ? "twins" : "0"}</span>
+              <span className="shrink-0">{r.points > 0 ? t("+{n}", { n: r.points }) : r.outcome === "duplicate" ? t("twins") : "0"}</span>
             </li>
           ))}
         </ul>

@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { GAME_NAMES, type BoardTeam, type BoardView, type ByTeam, type RoundView } from "@/shared/board";
+import { useT } from "@/lib/i18n";
 import { play } from "@/lib/sound";
 import { useCountdownTicks } from "@/lib/useCountdownTicks";
 import { ModeIcon, ModePoster } from "@/components/modes/ModeArt";
@@ -47,14 +48,17 @@ function useRoundSounds(round: RoundView, paused: boolean): void {
 
 /** The title card: which game, for how much, and who starts. */
 function Intro({ round, teams, act }: { round: RoundView; teams: ByTeam<BoardTeam>; act: Act }) {
+  const t = useT();
   return (
     <button type="button" className={`card anim-pop m-auto flex w-full max-w-3xl flex-col overflow-hidden !border-4 text-center outline-none landscape:max-h-full ${GAME_LOOK[round.game].border}`} onClick={() => act({ kind: "next" })}>
       <ModePoster modeId={round.game} className="h-[min(20rem,36vh)] w-full" />
       <span className="flex flex-col items-center gap-1 p-5">
-        <strong className="title-pop text-5xl leading-tight text-ember">{GAME_NAMES[round.game]} for {round.value}</strong>
-        <span className="text-xl font-bold text-cream/90">{GAME_LOOK[round.game].how}</span>
-        <span className="mt-2 text-3xl font-extrabold"><TeamName team={round.picker} teams={teams} /> {round.game === "hot-potato" ? "holds it first" : "goes first"}</span>
-        {round.helper && <span className={`anim-slam mt-2 rounded-xl px-4 py-1 text-2xl font-extrabold text-night ${LOOK[round.picker].bg}`}>{HELPER_LOOK[round.helper].name}!</span>}
+        <strong className="title-pop text-5xl leading-tight text-ember rtl:leading-normal">{t("{game} for {n}", { game: t(GAME_NAMES[round.game]), n: round.value })}</strong>
+        <span className="text-xl font-bold text-cream/90">{t(GAME_LOOK[round.game].how)}</span>
+        <span className="mt-2 text-3xl font-extrabold">{round.game === "hot-potato"
+          ? t.rich("{team} holds it first", { team: <TeamName team={round.picker} teams={teams} /> })
+          : t.rich("{team} goes first", { team: <TeamName team={round.picker} teams={teams} /> })}</span>
+        {round.helper && <span className={`anim-slam mt-2 rounded-xl px-4 py-1 text-2xl font-extrabold text-night ${LOOK[round.picker].bg}`}>{t(HELPER_LOOK[round.helper].name)}!</span>}
       </span>
     </button>
   );
@@ -76,6 +80,7 @@ function Game({ round, teams, act }: { round: RoundView; teams: ByTeam<BoardTeam
 }
 
 export default function RoundScreen({ view, round, act }: { view: BoardView; round: RoundView; act: Act }) {
+  const t = useT();
   const { teams } = view;
   useRoundSounds(round, view.paused);
   if (round.stage === "ready") {
@@ -87,15 +92,15 @@ export default function RoundScreen({ view, round, act }: { view: BoardView; rou
   }
   return (
     // A falling floor would make the page longer than the screen.
-    <section className={`mx-auto flex min-h-0 w-full max-w-[100rem] flex-1 flex-col gap-3 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${round.game === "run-for-it" ? "overflow-clip" : ""}`} aria-label={GAME_NAMES[round.game]}>
+    <section className={`mx-auto flex min-h-0 w-full max-w-[100rem] flex-1 flex-col gap-3 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${round.game === "run-for-it" ? "overflow-clip" : ""}`} aria-label={t(GAME_NAMES[round.game])}>
       <div className="flex shrink-0 items-center gap-3">
-        <span className="chip text-lg"><ModeIcon modeId={round.game} className="h-7 w-7" />{GAME_NAMES[round.game]}</span>
+        <span className="chip text-lg"><ModeIcon modeId={round.game} className="h-7 w-7" />{t(GAME_NAMES[round.game])}</span>
         <span className="chip text-lg text-ember">{round.value}</span>
-        {round.helper && <span className={`chip border-transparent text-lg text-night ${LOOK[round.picker].bg}`}>{HELPER_LOOK[round.helper].name}</span>}
+        {round.helper && <span className={`chip border-transparent text-lg text-night ${LOOK[round.picker].bg}`}>{t(HELPER_LOOK[round.helper].name)}</span>}
         <div className="flex-1">{isTimed(round) && <TimerBar key={`${round.stage}-${round.team}`} msLeft={round.msLeft} />}</div>
         {round.stage !== "reveal" && (
           <button type="button" className="btn btn-ghost !py-2 text-sm" onClick={() => { play("whoosh"); act({ kind: "skip" }); }}>
-            Skip this tile
+            {t("Skip this tile")}
           </button>
         )}
       </div>

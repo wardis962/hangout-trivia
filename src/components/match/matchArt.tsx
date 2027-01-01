@@ -1,14 +1,15 @@
 // What the screens of a Team Match share: team colors, buddies, stars and the drawings.
+import { msg, useT } from "@/lib/i18n";
 import { findColor } from "@/shared/cosmetics";
 import type { PlayerPublic } from "@/shared/types";
 import { WINS_NEEDED, type TeamId } from "@/shared/teamMatch";
 import { ItemIcon } from "@/components/lobby/WardrobeArt";
 import { CREAM, Cushion, EMBER, INK, LEAF, LILAC, TEAM_A, TEAM_B } from "@/components/modes/artKit";
 
-/** Whole class names, so Tailwind can find them. */
+/** Whole class names, so Tailwind can find them. The name goes through t() where it is shown. */
 export const TEAM_LOOK: Record<TeamId, { name: string; text: string; solid: string; soft: string }> = {
-  A: { name: "Team A", text: "text-team-a", solid: "bg-team-a text-night", soft: "bg-team-a/15 ring-team-a/55" },
-  B: { name: "Team B", text: "text-team-b", solid: "bg-team-b text-night", soft: "bg-team-b/15 ring-team-b/55" },
+  A: { name: msg("Team A"), text: "text-team-a", solid: "bg-team-a text-night", soft: "bg-team-a/15 ring-team-a/55" },
+  B: { name: msg("Team B"), text: "text-team-b", solid: "bg-team-b text-night", soft: "bg-team-b/15 ring-team-b/55" },
 };
 
 /** Dimmed while the player is offline. */
@@ -25,8 +26,9 @@ export function Buddy({ player, className }: { player: PlayerPublic; className: 
 
 /** One star per game won, out of the ones a team needs. `fresh`: the last one was won just now. */
 export function Stars({ wins, fresh = false, className }: { wins: number; fresh?: boolean; className: string }) {
+  const t = useT();
   return (
-    <span className="flex shrink-0 gap-0.5" role="img" aria-label={`${wins} of ${WINS_NEEDED} games won`}>
+    <span className="flex shrink-0 gap-0.5" role="img" aria-label={t("{n} of {total} games won", { n: wins, total: WINS_NEEDED })}>
       {Array.from({ length: WINS_NEEDED }, (_, i) => {
         const won = i < wins;
         return (
@@ -62,15 +64,16 @@ export function TeamMatchArt({ className }: { className?: string }) {
 
 /** What the next game hides behind until it is drawn. */
 export function MysteryPoster({ className }: { className?: string }) {
+  const mark = useT()("?");
   return (
     <svg viewBox="0 0 320 150" preserveAspectRatio="xMidYMid slice" className={className} aria-hidden>
       <rect width={320} height={150} fill="#4a2f3b" />
       <path d="M160 75 40-60h70Zm0 0L230-60h70Zm0 0L400 10v70Zm0 0 190 85h-90Zm0 0L190 220h-70Zm0 0L-40 190v-70Zm0 0L-60 60V0Z" fill={EMBER} opacity={0.16} />
       {[[52, 52, TEAM_B, -14], [264, 104, TEAM_A, 12], [58, 116, LEAF, 10], [262, 42, LILAC, -8]].map(([x, y, color, tilt]) => (
-        <text key={`${x}`} x={x} y={y} fill={`${color}`} fontSize={36} fontWeight={800} textAnchor="middle" transform={`rotate(${tilt} ${x} ${y})`}>?</text>
+        <text key={`${x}`} x={x} y={y} fill={`${color}`} fontSize={36} fontWeight={800} textAnchor="middle" transform={`rotate(${tilt} ${x} ${y})`}>{mark}</text>
       ))}
       <rect x={118} y={26} width={84} height={98} rx={16} fill={EMBER} stroke={INK} strokeWidth={5} />
-      <text x={160} y={101} fill={INK} stroke={CREAM} strokeWidth={1} fontSize={76} fontWeight={800} textAnchor="middle">?</text>
+      <text x={160} y={101} fill={INK} stroke={CREAM} strokeWidth={1} fontSize={76} fontWeight={800} textAnchor="middle">{mark}</text>
     </svg>
   );
 }

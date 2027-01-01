@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { teamOf, type TeamId, type Teams } from "@/shared/teamMatch";
 import { ANSWER_MAX_LENGTH, type HotPotatoView, type PlayerPublic } from "@/shared/types";
+import { useT } from "@/lib/i18n";
 import { play, vibrate } from "@/lib/sound";
 import Splash from "@/components/ui/Splash";
 import { BurntPotato, Potato } from "./ModeArt";
@@ -79,6 +80,7 @@ function useGameSounds(view: HotPotatoView, playerId: string): void {
  * so a player who keeps it open can type the moment the potato arrives.
  */
 function AnswerForm({ view, mine, look, onSubmit }: { view: HotPotatoView; mine: boolean; look: typeof NO_TEAM; onSubmit: (text: string) => void }) {
+  const t = useT();
   const [text, setText] = useState("");
   const { turn, round } = view;
   const [seen, setSeen] = useState({ turn, round, mine });
@@ -119,8 +121,8 @@ function AnswerForm({ view, mine, look, onSubmit }: { view: HotPotatoView; mine:
         value={text}
         maxLength={ANSWER_MAX_LENGTH}
         onChange={(e) => setText(e.target.value)}
-        placeholder={mine ? "Type it, quick!" : "Tap here to get ready"}
-        aria-label="Your answer"
+        placeholder={mine ? t("Type it, quick!") : t("Tap here to get ready")}
+        aria-label={t("Your answer")}
         autoComplete="off"
         autoCorrect="off"
         autoCapitalize="off"
@@ -135,7 +137,7 @@ function AnswerForm({ view, mine, look, onSubmit }: { view: HotPotatoView; mine:
         disabled={!mine}
         onMouseDown={(e) => e.preventDefault()} // keeps the keyboard open
       >
-        Send
+        {t("Send")}
       </button>
     </form>
   );
@@ -151,10 +153,11 @@ interface HotPotatoProps {
 }
 
 export default function HotPotato({ view, players, playerId, teams, onSubmit }: HotPotatoProps) {
+  const t = useT();
   useGameSounds(view, playerId);
 
-  const name = (id: string | null): string => players.find((p) => p.playerId === id)?.nickname ?? "Someone who left";
-  const who = (id: string | null): string => (id === playerId ? "You" : name(id));
+  const name = (id: string | null): string => players.find((p) => p.playerId === id)?.nickname ?? t("Someone who left");
+  const who = (id: string | null): string => (id === playerId ? t("You") : name(id));
   const lookOf = (id: string | null): typeof NO_TEAM => {
     const team = teams && id ? teamOf(teams, id) : null;
     return team ? TEAM_LOOK[team] : NO_TEAM;
@@ -176,12 +179,14 @@ export default function HotPotato({ view, players, playerId, teams, onSubmit }: 
   }, [exploded]);
 
   const splash = exploded
-    ? { key: `boom-${view.round}`, text: "BOOM!", sub: lostId === playerId ? "You got burnt" : undefined, tone: "bad" as const }
+    ? { key: `boom-${view.round}`, text: t("BOOM!"), sub: lostId === playerId ? t("You got burnt") : undefined, tone: "bad" as const }
     : stage === "boom"
-      ? { key: `boom-${view.round}`, text: "Phew!", sub: "Every answer is used", tone: "good" as const }
+      ? { key: `boom-${view.round}`, text: t("Phew!"), sub: t("Every answer is used"), tone: "good" as const }
       : stage === "ready"
-        ? { key: `round-${view.round}`, text: `Round ${view.round}`, sub: undefined, tone: "ember" as const }
+        ? { key: `round-${view.round}`, text: t("Round {n}", { n: view.round }), sub: undefined, tone: "ember" as const }
         : null;
+  // Potatoes fly in from outside the screen to me, and from the names to somebody else.
+  const thrown = (mine ? -1 : 1) * (t.lang === "ar" ? -1 : 1);
 
   return (
     <div className="hp-screen contents">
@@ -202,11 +207,11 @@ export default function HotPotato({ view, players, playerId, teams, onSubmit }: 
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <span className="chip text-xs">
-              Round {view.round}/{view.totalRounds}
+              {t("Round {n}/{total}", { n: view.round, total: view.totalRounds })}
             </span>
             {me && <span className="chip text-xs text-ember">⭐ {me.score}</span>}
           </div>
-          <h2 key={view.round} className="anim-pop text-center text-2xl leading-tight font-extrabold text-balance">
+          <h2 key={view.round} className="anim-pop text-center text-2xl leading-tight font-extrabold text-balance rtl:leading-normal">
             {view.prompt}
           </h2>
 
@@ -214,14 +219,14 @@ export default function HotPotato({ view, players, playerId, teams, onSubmit }: 
             <div
               key={over ? `over-${view.round}` : view.turn}
               className={`shrink-0 ${over ? "anim-slam" : "hp-catch"}`}
-              style={{ "--from": mine ? "-90px" : "130px", "--spin": mine ? "-200deg" : "200deg" } as React.CSSProperties}
+              style={{ "--from": `${thrown * (mine ? 90 : 130)}px`, "--spin": `${thrown * 200}deg` } as React.CSSProperties}
             >
               <svg
                 viewBox={over && lostId ? "-66 -66 132 132" : "-54 -62 108 104"}
                 className={`h-28 w-28 overflow-visible [@media(max-height:700px)]:h-24 [@media(max-height:700px)]:w-24 [@media(max-height:500px)]:h-20 [@media(max-height:500px)]:w-20 ${stage === "hold" ? "hp-shake" : ""}`}
                 style={SHAKE[heat] as React.CSSProperties}
                 role="img"
-                aria-label={over && lostId ? "The potato exploded" : heat === 3 ? "The potato is burning" : heat === 2 ? "The potato is getting hot" : "The potato"}
+                aria-label={over && lostId ? t("The potato exploded") : heat === 3 ? t("The potato is burning") : heat === 2 ? t("The potato is getting hot") : t("The potato")}
               >
                 {over && lostId ? <BurntPotato /> : <Potato heat={over ? 1 : heat} />}
               </svg>
@@ -231,29 +236,29 @@ export default function HotPotato({ view, players, playerId, teams, onSubmit }: 
               {over ? (
                 lostId ? (
                   <>
-                    <p className={`title-pop max-w-full truncate text-3xl leading-tight ${lookOf(lostId).text}`} dir="auto">
+                    <p className={`title-pop max-w-full truncate text-3xl leading-tight rtl:leading-normal ${lookOf(lostId).text}`} dir="auto">
                       {who(lostId)}
                     </p>
-                    <p className="font-extrabold">got burnt!</p>
+                    <p className="font-extrabold">{t("got burnt!")}</p>
                   </>
                 ) : (
-                  <p className="title-pop text-2xl text-leaf">Nobody got burnt!</p>
+                  <p className="title-pop text-2xl text-leaf">{t("Nobody got burnt!")}</p>
                 )
               ) : mine ? (
-                <p key={view.turn} className={`title-pop anim-pop text-3xl leading-none ${lookOf(playerId).text}`}>
-                  {stage === "ready" ? "You start!" : "YOU HAVE IT!"}
+                <p key={view.turn} className={`title-pop anim-pop text-3xl leading-none rtl:leading-normal ${lookOf(playerId).text}`}>
+                  {stage === "ready" ? t("You start!") : t("YOU HAVE IT!")}
                 </p>
               ) : (
                 <>
-                  <p key={view.turn} className={`title-pop anim-pop max-w-full truncate text-3xl leading-tight ${lookOf(holderId).text}`} dir="auto">
+                  <p key={view.turn} className={`title-pop anim-pop max-w-full truncate text-3xl leading-tight rtl:leading-normal ${lookOf(holderId).text}`} dir="auto">
                     {name(holderId)}
                   </p>
-                  <p className="leading-tight font-extrabold">{stage === "ready" ? "starts" : "has the potato"}</p>
+                  <p className="leading-tight font-extrabold">{stage === "ready" ? t("starts") : t("has the potato")}</p>
                 </>
               )}
               {!over && nextId && nextId !== holderId && (
                 <p className={`chip mt-1 max-w-full text-sm ${nextId === playerId ? `${lookOf(playerId).ring} ${lookOf(playerId).text}` : ""}`}>
-                  <span className="shrink-0">{nextId === playerId ? "You're next!" : "Next:"}</span>
+                  <span className="shrink-0">{nextId === playerId ? t("You're next!") : t("Next:")}</span>
                   {nextId !== playerId && (
                     <bdi className={`min-w-0 truncate ${lookOf(nextId).text}`}>{name(nextId)}</bdi>
                   )}
@@ -272,7 +277,7 @@ export default function HotPotato({ view, players, playerId, teams, onSubmit }: 
                 .map((g, i) => (
                   <li key={g.playerId} className="anim-pop chip max-w-full text-sm" style={{ animationDelay: `${500 + i * 90}ms` }}>
                     <bdi className={`min-w-0 truncate ${teams ? lookOf(g.playerId).text : ""}`}>{who(g.playerId)}</bdi>
-                    <span className={`shrink-0 ${g.points > 0 ? "text-leaf" : "text-rug"}`}>{g.points > 0 ? `+${g.points}` : "0"}</span>
+                    <span className={`shrink-0 ${g.points > 0 ? "text-leaf" : "text-rug"}`}>{g.points > 0 ? t("+{n}", { n: g.points }) : "0"}</span>
                   </li>
                 ))}
             </ul>
@@ -281,25 +286,29 @@ export default function HotPotato({ view, players, playerId, teams, onSubmit }: 
               <p className="min-h-6 text-center text-sm font-extrabold" aria-live="polite">
                 {rejected ? (
                   <span key={`r${rejected.count}`} className="anim-pop inline-block max-w-full truncate text-ember">
-                    <bdi>{rejected.text}</bdi> {rejected.reason === "used" ? "was already said!" : "isn't on the list!"}
+                    {rejected.reason === "used"
+                      ? t.rich("{answer} was already said!", { answer: <bdi>{rejected.text}</bdi> })
+                      : t.rich("{answer} isn't on the list!", { answer: <bdi>{rejected.text}</bdi> })}
                   </span>
                 ) : last?.kind === "skipped" ? (
                   <span key={view.turn} className="anim-pop inline-block max-w-full truncate text-muted">
-                    <bdi>{who(last.playerId)}</bdi> went offline
+                    {last.playerId === playerId ? t("You went offline") : t.rich("{name} went offline", { name: <bdi>{name(last.playerId)}</bdi> })}
                   </span>
                 ) : last ? (
                   <span key={view.turn} className="anim-pop inline-block max-w-full truncate text-leaf">
-                    <bdi>{who(last.playerId)}</bdi> said <bdi>{last.answer}</bdi>
+                    {last.playerId === playerId
+                      ? t.rich("You said {answer}", { answer: <bdi>{last.answer}</bdi> })
+                      : t.rich("{name} said {answer}", { name: <bdi>{name(last.playerId)}</bdi>, answer: <bdi>{last.answer}</bdi> })}
                   </span>
                 ) : (
-                  <span className="text-muted">{stage === "ready" ? "Get ready..." : "Name one and pass it on"}</span>
+                  <span className="text-muted">{stage === "ready" ? t("Get ready...") : t("Name one and pass it on")}</span>
                 )}
               </p>
               {/* Newest first, so those are never scrolled away. Always the same height, or the room behind would jump. */}
-              <ul className="flex h-11 flex-wrap content-start justify-center gap-1 overflow-y-auto" aria-label="Already said">
+              <ul className="flex h-11 flex-wrap content-start justify-center gap-1 overflow-y-auto" aria-label={t("Already said")}>
                 {[...view.used].reverse().map((answer) => (
                   <li key={answer} className="anim-pop rounded-lg bg-black/30 px-2 py-0.5 text-xs font-bold text-muted">
-                    {answer}
+                    <bdi>{answer}</bdi>
                   </li>
                 ))}
               </ul>

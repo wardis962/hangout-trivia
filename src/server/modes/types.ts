@@ -1,3 +1,4 @@
+import type { Lang } from "../../shared/lang";
 import type { GameModeInfo, GameView, PlayerPosition, PlayerPublic } from "../../shared/types";
 import type { Teams } from "../../shared/teamMatch";
 import type { Seen } from "../questionHistory";
@@ -12,6 +13,8 @@ export interface ModeOptions {
   teams?: Teams;
   /** Fewer rounds, for a game that is one of several. */
   short?: boolean;
+  /** Of the questions. English when it is missing. */
+  lang?: Lang;
 }
 
 /** What `mode:next` hands to `handleAction`: this player has seen enough of the reveal. */
