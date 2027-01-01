@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process";
 import { io, type Socket } from "socket.io-client";
 import { zoneCenter } from "../src/shared/arena";
-import { DEFAULT_EQUIPPED, STARTING_COINS } from "../src/shared/cosmetics";
+import { DEFAULT_EQUIPPED } from "../src/shared/cosmetics";
 import type { TeamId, Teams } from "../src/shared/teamMatch";
 import type { Ack, ClientToServerEvents, GameView, PlayerPosition, PlayerPublic, RoomCode, RoomState, ServerToClientEvents } from "../src/shared/types";
 import { BLUFFS } from "../src/server/data/bluffQuestions";
@@ -141,44 +141,6 @@ function modeChecks(): void {
     return s;
   };
   check("Run For It!: over when a whole team is out", run(short).index === 2 && run({}).index === 14, [run(short).index, run({}).index]);
-}
-
-/** The browser side of the money: same payouts again and again, reloads, old profiles. */
-async function walletChecks(): Promise<void> {
-  console.log("wallet");
-  const store = new Map<string, string>();
-  const KEY = "hangout-trivia:profile";
-  Object.assign(globalThis, { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } });
-  const load = async (n: number) => (await import(`../src/lib/profile.ts?reload=${n}`)) as typeof import("../src/lib/profile");
-  const old = { version: 3, playerId: "wallet-player-01", nickname: "W", xp: 0, level: 1, coins: 70, unlockedCosmetics: ["crown"], equippedCosmetics: { ...DEFAULT_EQUIPPED, hat: "crown" } };
-  store.set(KEY, JSON.stringify(old));
-  const one = await load(1);
-  check("a profile from before this update keeps its coins and items", one.loadProfile().coins === 70 && one.loadProfile().unlockedCosmetics.includes("crown") && one.loadProfile().equippedCosmetics.hat === "crown");
-  const me = "wallet-player-01";
-  const none = { winners: [] as string[], mvp: null };
-  const mine = { id: "p1", coins: { "wallet-player-01": 110, other: 5 }, winners: [me], mvp: me };
-  one.claimPayouts([mine]);
-  one.claimPayouts([mine]);
-  check("the same payout counts once", one.loadProfile().coins === 180, one.loadProfile().coins);
-  one.claimPayouts([mine, { id: "p2", coins: { other: 500 }, ...none, winners: ["other"] }, { id: "p3", coins: { "wallet-player-01": 20 }, ...none }]);
-  check("only mine, and only new ones", one.loadProfile().coins === 200, one.loadProfile().coins);
-  const two = await load(2);
-  two.claimPayouts([mine]);
-  check("also after a refresh", two.loadProfile().coins === 200, two.loadProfile().coins);
-  check("and the coins can be spent", two.buyCosmetic("character", "sprout") && two.loadProfile().coins === 50 && !two.buyCosmetic("hat", "cap"));
-  check("a win and an MVP count once, and only mine", two.loadProfile().feats.wins === 1 && two.loadProfile().feats.mvps === 1, two.loadProfile().feats);
-  check("rewards cannot be bought", !two.buyCosmetic("hat", "dallah") && !two.buyCosmetic("hat", "mansaf") && two.equipCosmetic("hat", "dallah") === null);
-  const win = (n: number) => ({ id: `w${n}`, coins: { [me]: 0 }, winners: [me], mvp: n <= 2 ? me : null });
-  for (let n = 1; n <= 8; n++) two.claimPayouts([win(n)]);
-  check("nine wins are not enough, three MVPs are", !two.loadProfile().unlockedCosmetics.includes("dallah") && two.loadProfile().unlockedCosmetics.includes("mansaf"));
-  two.claimPayouts([win(9)]);
-  const four = await load(4);
-  check("the tenth win gives the dallah, also after a refresh", four.loadProfile().feats.wins === 10 && four.equipCosmetic("hat", "dallah")?.hat === "dallah");
-  store.clear();
-  const fresh = (await load(5)).loadProfile();
-  check("nobody starts with a reward", fresh.feats.wins === 0 && !fresh.unlockedCosmetics.includes("dallah") && !fresh.unlockedCosmetics.includes("mansaf") && !fresh.unlockedCosmetics.includes("jamal"));
-  store.clear();
-  check("a new player starts with coins", (await load(3)).loadProfile().coins === STARTING_COINS);
 }
 
 const call = <T,>(run: (cb: (r: Ack<T>) => void) => void): Promise<Ack<T>> => new Promise(run);
@@ -366,7 +328,6 @@ Promise.resolve()
   .then(coinChecks)
   .then(teamChecks)
   .then(modeChecks)
-  .then(walletChecks)
   .then(() => console.log("three rooms at once"))
   .then(() => Promise.all([teamMatch(), levelAndQuit(), singleGame()]))
   .catch((err: unknown) => {

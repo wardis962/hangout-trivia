@@ -1,9 +1,10 @@
 // Shared contracts imported by both the Next.js client and the Socket.io server.
 // Never put server-only data (e.g. correctIndex, validAnswers) in these types.
 
+import type { AccountResult, AccountView, Login } from "./account";
 import type { RUN_FOR_IT } from "./arena";
 import type { BoardAction, BoardSetup, BoardView } from "./board";
-import type { Equipped } from "./cosmetics";
+import type { CosmeticKind, Equipped } from "./cosmetics";
 import type { Lang } from "./lang";
 import type { Ball, Kick } from "./ball";
 import type { Slap } from "./slap";
@@ -68,7 +69,7 @@ export interface RoomState {
   match: MatchView | null;
   /** Only in PODIUM. */
   podium: PodiumView | null;
-  /** Coins of the latest games. Sent again and again, so every player collects each id only once. */
+  /** Coins of the latest games. The server has already put them on everybody's account. */
   payouts: Payout[];
 }
 
@@ -327,7 +328,14 @@ export interface ClientToServerEvents {
   "player:ready": (payload: { ready: boolean }) => void;
   /** In the lobby, or in a mode played on foot. The server clamps to the room and limits speed. */
   "player:move": (payload: { x: number; y: number }) => void;
+  /** Only what they own. */
   "player:equip": (payload: Equipped) => void;
+  "account:buy": (payload: { kind: CosmeticKind; id: string }, ack: (result: AccountResult) => void) => void;
+  /** Gives this account a username and a PIN, or a new PIN. */
+  "account:save": (payload: Login, ack: (result: AccountResult) => void) => void;
+  /** Moves this device to another account. The server then ends the connection, and the next one is as that player. */
+  "account:login": (payload: Login, ack: (result: AccountResult) => void) => void;
+  "account:logout": (ack: (result: AccountResult) => void) => void;
   /** Lounge only. Too soon after the last one, it is ignored. */
   "player:slap": (payload: { targetId: string }) => void;
   /** `soft`: it rolled against me. */
@@ -375,6 +383,10 @@ export interface ClientToServerEvents {
 }
 
 export interface ServerToClientEvents {
+  /** First thing on every connection. Null: no account, because there is no name yet or the database is away. */
+  "account:hello": (account: AccountView | null) => void;
+  /** Coins, items or names changed. Before the room:state that shows why. */
+  "account:state": (account: AccountView) => void;
   /** Full snapshot, sent to everyone in the room on every change. */
   "room:state": (state: RoomState) => void;
   "mode:state": (view: GameView) => void;
@@ -390,6 +402,10 @@ export interface ServerToClientEvents {
 export type InterServerEvents = Record<string, never>;
 
 export interface SocketData {
+  /** Hash of the device's secret. */
+  device: string | null;
+  /** Who they really are. `playerId` below is only set inside a room. */
+  accountId: string | null;
   playerId: string | null;
   roomCode: RoomCode | null;
 }

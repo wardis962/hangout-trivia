@@ -22,6 +22,7 @@
     "smoke:board": "tsx scripts/smoke-board.ts",
     "smoke:tower": "tsx scripts/smoke-tower.ts",
     "smoke:join": "tsx scripts/smoke-join.ts",
+    "smoke:account": "tsx scripts/smoke-account.ts",
     "smoke:ar": "tsx scripts/smoke-ar.ts",
     "check:ar": "tsx scripts/check-ar.ts",
     "check:rare": "tsx scripts/check-rare.ts",
@@ -30,10 +31,12 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "maplibre-gl": "^6.23.1",
     "next": "16.5.2",
+    "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "socket.io": "^4.8.4",
@@ -41,8 +44,10 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite-socket": "^0.3.5",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/three": "^0.187.0",

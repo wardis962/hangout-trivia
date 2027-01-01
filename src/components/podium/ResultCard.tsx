@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { msg, useT } from "@/lib/i18n";
 import { play } from "@/lib/sound";
+import SaveButton from "@/components/account/SaveButton";
 import { REWARDS, type Feats } from "@/shared/cosmetics";
 import type { PodiumPlayer, PodiumView, TeamId } from "@/shared/teamMatch";
 import { progressText } from "../lobby/progressText";
@@ -204,6 +205,9 @@ export default function ResultCard({ view, cast, playerId, isLeader, coins, feat
         </div>
         {mine && <MyCoins mine={mine} coins={coins} calm={calm} />}
         {mine && <MyRewards mine={mine} single={view.modeId !== null} feats={feats} />}
+        {mine && mine.coins.wins + mine.coins.bonus > 0 && (
+          <SaveButton className="min-h-11 shrink-0 text-sm font-extrabold text-leaf underline underline-offset-4">{t("You won! Save your coins so they never get lost")}</SaveButton>
+        )}
         {isLeader ? (
           <button className="btn btn-leaf mb-1 shrink-0" onClick={onBackToLobby}>{t("Back to the lounge")}</button>
         ) : (

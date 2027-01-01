@@ -1,16 +1,15 @@
-// Guest profile in localStorage. Call only from effects / event handlers (client side).
+// What this browser knows about its player. The server has the real coins and items (see account.ts); this is a copy,
+// so the screen has something to show before the connection is there. Call only from effects / event handlers.
+import type { AccountView, Hello } from "@/shared/account";
 import {
   DEFAULT_EQUIPPED,
   STARTING_COINS,
   FREE_ITEM_IDS,
-  earnedBy,
-  findItem,
   isValidEquipped,
   type CosmeticKind,
   type Equipped,
   type Feats,
 } from "@/shared/cosmetics";
-import type { Payout } from "@/shared/types";
 
 export interface GuestProfile {
   version: number;
@@ -22,22 +21,27 @@ export interface GuestProfile {
   /** Ids of owned items of every kind. */
   unlockedCosmetics: string[];
   equippedCosmetics: Equipped;
-  /** Payouts already added to the coins, newest last. The server sends each one many times. */
-  claimedPayouts: string[];
   /** Toward the rewards. */
   feats: Feats;
+  /** Null for a guest. */
+  username: string | null;
+  /** The server has this player. Before, the coins were only in this browser. */
+  linked: boolean;
 }
 
 const KEY = "hangout-trivia:profile";
+/** The secret of this device. Whoever has it is this player. */
+const TOKEN_KEY = "hangout-trivia:token";
+/** The last profile from before accounts, just in case. */
+const BACKUP_KEY = "hangout-trivia:profile-before-accounts";
 const VERSION = 3;
-const MAX_CLAIMED = 60;
 /** Versions whose coins and items carry over. 2 had only colors and hats. */
 const KEPT_VERSIONS: readonly (number | undefined)[] = [2, VERSION];
 
 // crypto.randomUUID is unavailable on plain http://<lan-ip> (not a secure context),
 // so build the id from getRandomValues, which works everywhere.
-function newPlayerId(): string {
-  const bytes = new Uint8Array(16);
+function randomHex(size: number): string {
+  const bytes = new Uint8Array(size);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -88,8 +92,9 @@ function freshProfile(playerId: string, nickname: string): GuestProfile {
     coins: STARTING_COINS,
     unlockedCosmetics: [...FREE_ITEM_IDS],
     equippedCosmetics: { ...DEFAULT_EQUIPPED },
-    claimedPayouts: [],
     feats: { wins: 0, mvps: 0 },
+    username: null,
+    linked: false,
   };
 }
 
@@ -108,7 +113,8 @@ function readOrCreateProfile(): GuestProfile {
           base.unlockedCosmetics = Array.from(
             new Set([...FREE_ITEM_IDS, ...(parsed.unlockedCosmetics ?? [])]),
           );
-          base.claimedPayouts = parsed.claimedPayouts ?? [];
+          base.username = parsed.username ?? null;
+          base.linked = parsed.linked === true;
           base.feats = { ...base.feats, ...parsed.feats };
           // Slots added since the profile was saved get their default.
           const worn: unknown = { ...DEFAULT_EQUIPPED, ...parsed.equippedCosmetics };
@@ -121,7 +127,7 @@ function readOrCreateProfile(): GuestProfile {
   } catch {
     // corrupted storage: fall through and create a fresh profile
   }
-  const fresh = freshProfile(newPlayerId(), "");
+  const fresh = freshProfile(randomHex(16), "");
   persist(fresh);
   return fresh;
 }
@@ -140,38 +146,71 @@ function persist(profile: GuestProfile): void {
   }
 }
 
-/** Adds the coins and wins, and hands over rewards, of payouts that were not collected yet. Safe to call with the same ones again. */
-export function claimPayouts(payouts: readonly Payout[]): void {
+/** Takes over what the server says. */
+export function adoptAccount(account: AccountView): void {
   const profile = loadProfile();
-  const fresh = payouts.filter((p) => p.coins[profile.playerId] !== undefined && !profile.claimedPayouts.includes(p.id));
-  if (fresh.length === 0) return;
-  const feats: Feats = {
-    wins: profile.feats.wins + fresh.filter((p) => p.winners?.includes(profile.playerId)).length,
-    mvps: profile.feats.mvps + fresh.filter((p) => p.mvp === profile.playerId).length,
+  if (!profile.linked) {
+    try {
+      localStorage.setItem(BACKUP_KEY, JSON.stringify(profile));
+    } catch {
+      // no room for a copy: the server has everything anyway
+    }
+  }
+  saveProfile({
+    ...profile,
+    playerId: account.playerId,
+    nickname: account.nickname,
+    username: account.username,
+    coins: account.coins,
+    unlockedCosmetics: account.items,
+    equippedCosmetics: account.equipped,
+    feats: account.feats,
+    linked: true,
+  });
+}
+
+/** Only for a browser that refuses to keep anything: then it is a new guest every time. */
+let tokenInMemory: string | null = null;
+
+function deviceToken(): string {
+  try {
+    const kept = localStorage.getItem(TOKEN_KEY);
+    if (kept) return kept;
+  } catch {
+    // blocked: see above
+  }
+  tokenInMemory ??= randomHex(32);
+  try {
+    localStorage.setItem(TOKEN_KEY, tokenInMemory);
+  } catch {
+    // blocked: see above
+  }
+  return tokenInMemory;
+}
+
+/** Who this is, for the server. Asked again for every connection. */
+export function sayHello(): Hello {
+  const { playerId, nickname, linked, coins, unlockedCosmetics, equippedCosmetics, feats } = loadProfile();
+  return {
+    token: deviceToken(),
+    playerId,
+    nickname,
+    old: linked ? null : { coins, items: unlockedCosmetics, equipped: equippedCosmetics, feats },
   };
-  saveProfile({
-    ...profile,
-    feats,
-    unlockedCosmetics: Array.from(new Set([...profile.unlockedCosmetics, ...earnedBy(feats)])),
-    coins: profile.coins + fresh.reduce((sum, p) => sum + p.coins[profile.playerId], 0),
-    claimedPayouts: [...profile.claimedPayouts, ...fresh.map((p) => p.id)].slice(-MAX_CLAIMED),
-  });
 }
 
-/** Buys an item with coins. Returns false if already owned, unknown, a reward, or too expensive. */
-export function buyCosmetic(kind: CosmeticKind, id: string): boolean {
-  const profile = loadProfile();
-  const item = findItem(kind, id);
-  if (!item || item.goal || profile.unlockedCosmetics.includes(id) || profile.coins < item.price) return false;
-  saveProfile({
-    ...profile,
-    coins: profile.coins - item.price,
-    unlockedCosmetics: [...profile.unlockedCosmetics, id],
-  });
-  return true;
+/** After logging out: this browser is a new guest. */
+export function startOver(): void {
+  tokenInMemory = null;
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // blocked: nothing was kept
+  }
+  saveProfile(freshProfile(randomHex(16), ""));
 }
 
-/** Equips an owned item. Returns the new loadout, or null if not owned. */
+/** Puts an owned item on, on this screen. Returns the new loadout, or null if not owned. */
 export function equipCosmetic(kind: CosmeticKind, id: string): Equipped | null {
   const profile = loadProfile();
   if (!profile.unlockedCosmetics.includes(id)) return null;

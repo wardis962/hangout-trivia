@@ -8,6 +8,8 @@ import type {
   SocketData,
 } from "../shared/types";
 import { SYNC_INTERVAL_MS } from "../shared/lobby";
+import { sendAccount, settleUp } from "./accountHandlers";
+import { accountOf, ownedOf, rename, wear } from "./accounts";
 import { NEXT } from "./modes/types";
 import {
   backToLobby,
@@ -49,7 +51,7 @@ export type TypedServer = Server<
   InterServerEvents,
   SocketData
 >;
-type TypedSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
+export type TypedSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 
 type AckFn<T> = (result: Ack<T>) => void;
 
@@ -90,6 +92,7 @@ export function registerSocketHandlers(io: TypedServer): void {
   setInterval(sendTowers, TOWER_TICK_MS).unref();
 
   const broadcast = (code: RoomCode): void => {
+    settleUp();
     const room = getRoom(code);
     if (room) io.to(code).emit("room:state", toRoomState(room));
   };
@@ -121,19 +124,23 @@ export function registerSocketHandlers(io: TypedServer): void {
 
     socket.on("room:create", (payload, ack) => {
       const reply = safeAck<{ code: RoomCode }>(ack);
-      const result = createRoom(payload?.playerId, payload?.nickname, socket.id, payload?.lang);
+      const account = accountOf(socket.data.accountId);
+      const result = createRoom(payload?.playerId, payload?.nickname, socket.id, payload?.lang, account);
       if (!result.ok) return reply(result);
       const { room } = result.data;
-      attach(room.code, payload.playerId);
+      if (account) rename(account, payload.nickname);
+      attach(room.code, account?.playerId ?? payload.playerId);
       reply({ ok: true, data: { code: room.code } });
     });
 
     socket.on("room:join", (payload, ack) => {
       const reply = safeAck<{ code: RoomCode }>(ack);
-      const result = joinRoom(payload?.code, payload?.playerId, payload?.nickname, socket.id);
+      const account = accountOf(socket.data.accountId);
+      if (account) rename(account, payload?.nickname);
+      const result = joinRoom(payload?.code, payload?.playerId, payload?.nickname, socket.id, account);
       if (!result.ok) return reply(result);
       const { room } = result.data;
-      attach(room.code, payload.playerId);
+      attach(room.code, account?.playerId ?? payload.playerId);
       reply({ ok: true, data: { code: room.code } });
     });
 
@@ -197,8 +204,14 @@ export function registerSocketHandlers(io: TypedServer): void {
 
     socket.on("player:equip", (payload) => {
       const { roomCode, playerId } = socket.data;
+      const account = accountOf(socket.data.accountId);
+      if (account) {
+        wear(account, payload);
+        // Also when it was refused: their screen has already put it on.
+        sendAccount(io, account);
+      }
       if (!roomCode || !playerId) return;
-      if (equipPlayer(roomCode, playerId, payload)) broadcast(roomCode);
+      if (equipPlayer(roomCode, playerId, payload, ownedOf(account))) broadcast(roomCode);
     });
 
     socket.on("leader:openModeSelect", (ack) => {

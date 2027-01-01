@@ -3,7 +3,8 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { getSocket } from "@/lib/socket";
+import { whenKnown } from "@/lib/account";
+import { getSocket, hasAccount } from "@/lib/socket";
 import {
   getProfileSnapshot,
   getServerProfileSnapshot,
@@ -11,6 +12,8 @@ import {
   saveProfile,
   subscribeProfile,
 } from "@/lib/profile";
+import AccountPanel, { type AccountMode } from "@/components/account/AccountPanel";
+import { CoinIcon } from "@/components/lobby/WardrobeArt";
 import { getLang, msg, setDeviceLang, useT } from "@/lib/i18n";
 import { armSound, play } from "@/lib/sound";
 import Logo from "@/components/ui/Logo";
@@ -53,6 +56,7 @@ export default function HomePage() {
   /** In English: translated where it is shown, so it follows the language button. */
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [account, setAccount] = useState<{ mode: AccountMode; was: string | undefined } | null>(null);
 
   useEffect(armSound, []);
 
@@ -75,36 +79,33 @@ export default function HomePage() {
           setError(ERROR_TEXT[result.error]);
         }
       };
+      // The server may have given us another id just now.
+      const { playerId } = loadProfile();
       if (kind === "create") {
-        socket.emit("room:create", { playerId: me.playerId, nickname: me.nickname, lang: getLang() }, done);
+        socket.emit("room:create", { playerId, nickname: me.nickname, lang: getLang() }, done);
       } else {
         socket.emit(
           "room:join",
-          { code: code.trim().toUpperCase(), playerId: me.playerId, nickname: me.nickname },
+          { code: code.trim().toUpperCase(), playerId, nickname: me.nickname },
           done,
         );
       }
     };
 
-    if (socket.connected) {
-      send();
-    } else {
-      const onConnect = (): void => {
-        socket.off("connect_error", onError);
-        send();
-      };
-      const onError = (): void => {
-        // Give up: stop auto-reconnects so a late connect doesn't create a room behind the error.
-        socket.off("connect", onConnect);
-        socket.disconnect();
-        setBusy(false);
-        play("reject");
-        setError(msg("Can't reach the game server."));
-      };
-      socket.once("connect", onConnect);
-      socket.once("connect_error", onError);
-      socket.connect();
-    }
+    // Connected before there was a name, so there is no account yet: say hello again, with the name.
+    if (socket.connected && !hasAccount()) socket.disconnect();
+    whenKnown(send, () => {
+      // Give up, and do not keep trying behind the error.
+      socket.disconnect();
+      setBusy(false);
+      play("reject");
+      setError(msg("Can't reach the game server."));
+    });
+  }
+
+  function openAccount(mode: AccountMode): void {
+    play("tap");
+    setAccount({ mode, was: profile?.playerId });
   }
 
   const named = nickname.trim().length > 0;
@@ -205,6 +206,39 @@ export default function HomePage() {
           </p>
         )}
       </section>
+
+      <div className="-my-1 flex min-h-11 flex-wrap items-center justify-center gap-2">
+        {profile?.username ? (
+          <button type="button" className="chip min-h-11 max-w-full" onClick={() => openAccount("save")} aria-label={t("Your account")}>
+            <bdi className="truncate">{profile.username}</bdi>
+            <span className="flex items-center gap-1 text-ember"><CoinIcon /> {profile.coins}</span>
+          </button>
+        ) : (
+          <>
+            {profile?.linked && (
+              <button type="button" className="chip min-h-11" onClick={() => openAccount("save")}>
+                <span className="flex items-center gap-1 text-ember"><CoinIcon /> {profile.coins}</span> {t("Save your account")}
+              </button>
+            )}
+            {profile && (
+              <button type="button" className="min-h-11 px-2 text-sm font-extrabold text-muted underline underline-offset-4" onClick={() => openAccount("login")}>
+                {t("Log in")}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      {account && (
+        <AccountPanel
+          mode={account.mode}
+          canLogIn
+          onClose={() => {
+            // Somebody else now: their name, not the one typed before.
+            if (loadProfile().playerId !== account.was) setTypedNickname(null);
+            setAccount(null);
+          }}
+        />
+      )}
 
       <Link
         href="/teams"

@@ -1,7 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 import {
   MAX_PLAYERS_PER_ROOM,
-  NICKNAME_MAX_LENGTH,
   ROOM_CODE_LENGTH,
   type Ack,
   type GameView,
@@ -13,11 +12,9 @@ import {
   type RoomPhase,
   type RoomState,
 } from "../shared/types";
-import {
-  DEFAULT_EQUIPPED,
-  isValidEquipped,
-  type Equipped,
-} from "../shared/cosmetics";
+import { COSMETIC_KINDS, DEFAULT_EQUIPPED, isValidEquipped, type Equipped } from "../shared/cosmetics";
+import type { Account, Owed } from "./accounts";
+import { isPlayerId, normalizeNickname } from "./names";
 import { clampToArena } from "../shared/arena";
 import { BALL_START, KICK_COOLDOWN_MS, KICK_GRACE, KICK_REACH, kicked, roll, type Ball, type Kick } from "../shared/ball";
 import { SLAP_COOLDOWN_MS, SLAP_GRACE, SLAP_REACH, SLAP_SHIELD_MS, type Slap } from "../shared/slap";
@@ -67,6 +64,8 @@ interface Player {
   peekingSince: number | null;
   /** Caught at this question. */
   caught: boolean;
+  /** This is really their account. Nobody else can take the seat, and only these seats are paid. */
+  verified: boolean;
 }
 
 interface Room {
@@ -117,23 +116,13 @@ export function normalizeCode(raw: unknown): RoomCode | null {
   return CODE_PATTERN.test(code) ? code : null;
 }
 
-function normalizeNickname(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
-  const nickname = raw.trim().replace(/\s+/g, " ");
-  return nickname.length >= 1 && nickname.length <= NICKNAME_MAX_LENGTH ? nickname : null;
-}
-
-function isPlayerId(raw: unknown): raw is string {
-  return typeof raw === "string" && raw.length >= 8 && raw.length <= 64;
-}
-
 /** Near the same point with a small spread, so avatars do not stack. */
 function lobbySpawn(): { x: number; y: number } {
   const spread = () => (Math.random() - 0.5) * 2;
   return clampToRoom(SPAWN_POINT.x + spread(), SPAWN_POINT.y + spread() * 0.5);
 }
 
-function newPlayer(playerId: string, nickname: string, socketId: string): Player {
+function newPlayer(playerId: string, nickname: string, socketId: string, account: Account | undefined): Player {
   const spawn = lobbySpawn();
   return {
     playerId,
@@ -144,13 +133,14 @@ function newPlayer(playerId: string, nickname: string, socketId: string): Player
     x: spawn.x,
     y: spawn.y,
     lastMoveAt: Date.now(),
-    equipped: { ...DEFAULT_EQUIPPED },
+    equipped: { ...(account?.equipped ?? DEFAULT_EQUIPPED) },
     slapFrom: 0,
     shieldUntil: 0,
     kickFrom: 0,
     away: false,
     peekingSince: null,
     caught: false,
+    verified: account !== undefined,
   };
 }
 
@@ -200,12 +190,15 @@ export function getRoom(code: RoomCode | null): Room | undefined {
   return code ? rooms.get(code) : undefined;
 }
 
+/** With an account, that decides who they are, whatever id was sent. */
 export function createRoom(
-  playerId: unknown,
+  sentId: unknown,
   nicknameRaw: unknown,
   socketId: string,
   lang?: unknown,
+  account?: Account,
 ): Ack<{ room: Room }> {
+  const playerId = account?.playerId ?? sentId;
   const nickname = normalizeNickname(nicknameRaw);
   if (!nickname) return fail("NICKNAME_INVALID");
   if (!isPlayerId(playerId)) return fail("INVALID_REQUEST");
@@ -228,17 +221,19 @@ export function createRoom(
     towerRecord: 0,
     towerDirty: false,
   };
-  room.players.set(playerId, newPlayer(playerId, nickname, socketId));
+  room.players.set(playerId, newPlayer(playerId, nickname, socketId, account));
   rooms.set(room.code, room);
   return { ok: true, data: { room } };
 }
 
 export function joinRoom(
   codeRaw: unknown,
-  playerId: unknown,
+  sentId: unknown,
   nicknameRaw: unknown,
   socketId: string,
+  account?: Account,
 ): Ack<{ room: Room }> {
+  const playerId = account?.playerId ?? sentId;
   const code = normalizeCode(codeRaw);
   if (!code || !isPlayerId(playerId)) return fail("INVALID_REQUEST");
   const room = rooms.get(code);
@@ -246,6 +241,13 @@ export function joinRoom(
 
   const existing = room.players.get(playerId);
   if (existing) {
+    // Everybody in the room can see the ids, so an id alone does not open somebody else's seat.
+    if (existing.verified && !account) return fail("INVALID_REQUEST");
+    if (account) {
+      existing.verified = true;
+      existing.nickname = account.nickname;
+      existing.equipped = { ...account.equipped };
+    }
     // Rejoin (refresh / reconnect): re-attach and keep ready state.
     existing.connected = true;
     existing.socketId = socketId;
@@ -261,7 +263,7 @@ export function joinRoom(
   // Friends who come late watch the game that is on and play the next one. Only the teams of a match are fixed.
   if (room.match && room.phase !== "PODIUM") return fail("BAD_PHASE");
   if (room.players.size >= MAX_PLAYERS_PER_ROOM) return fail("ROOM_FULL");
-  room.players.set(playerId, newPlayer(playerId, nickname, socketId));
+  room.players.set(playerId, newPlayer(playerId, nickname, socketId, account));
   cancelEmptyTimer(room);
   return { ok: true, data: { room } };
 }
@@ -522,10 +524,11 @@ export function kickBall(code: RoomCode, playerId: string, angle: unknown, soft:
   return { ...next, playerId };
 }
 
-export function equipPlayer(code: RoomCode, playerId: string, equipped: unknown): Room | null {
+/** Only what is theirs. */
+export function equipPlayer(code: RoomCode, playerId: string, equipped: unknown, owned: ReadonlySet<string>): Room | null {
   const room = rooms.get(code);
   const player = room?.players.get(playerId);
-  if (!room || !player || !isValidEquipped(equipped)) return null;
+  if (!room || !player || !isValidEquipped(equipped) || !COSMETIC_KINDS.every((kind) => owned.has(equipped[kind]))) return null;
   player.equipped = {
     character: equipped.character,
     color: equipped.color,
@@ -645,6 +648,16 @@ function playNext(room: Room, match: Match, now: number): void {
   else beginGame(room, mode, { teams: structuredClone(match.teams), short: true }, now);
 }
 
+/** Won, but not on anybody's account yet. */
+let owed: Owed[] = [];
+
+/** What the games owe since the last time. */
+export function collectOwed(): Owed[] {
+  const all = owed;
+  owed = [];
+  return all;
+}
+
 function pay(room: Room, coins: ReadonlyMap<string, CoinBreakdown>, winners: string[] = [], mvp: string | null = null): void {
   const payout: Payout = {
     id: randomUUID(),
@@ -653,6 +666,10 @@ function pay(room: Room, coins: ReadonlyMap<string, CoinBreakdown>, winners: str
     mvp,
   };
   room.payouts = [...room.payouts, payout].slice(-MAX_PAYOUTS);
+  for (const [playerId, amount] of Object.entries(payout.coins)) {
+    if (!room.players.get(playerId)?.verified) continue;
+    owed.push({ payoutId: payout.id, playerId, coins: amount, win: winners.includes(playerId), mvp: mvp === playerId });
+  }
 }
 
 /** The game is over: hand out the coins, then the podium or the next game. Happens once per game. */

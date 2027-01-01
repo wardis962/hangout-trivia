@@ -14,7 +14,7 @@ export function registerBoardHandlers(io: TypedServer): void {
   }, 200).unref();
 
   io.on("connection", (socket) => {
-    socket.on("board:start", (payload, ack) => answer(ack, startBoard(payload, socket.id, Date.now())));
+    socket.on("board:start", (payload, ack) => answer(ack, startBoard(payload, socket.id, Date.now(), socket.data.accountId)));
     socket.on("board:open", (payload, ack) => answer(ack, openBoard(payload, socket.id, Date.now())));
     socket.on("board:act", (payload, ack) => {
       const view = actOnBoard(payload, socket.id, Date.now());

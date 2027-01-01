@@ -6,9 +6,12 @@ import type {
   ServerToClientEvents,
   SocketData,
 } from "../shared/types";
+import { registerAccountHandlers, sendAccount } from "./accountHandlers";
+import { moveOldHistory, rememberSeen, saved, startAccounts } from "./accounts";
+import { openDb, type Db } from "./db";
 import { keepMissed } from "./missedAnswers";
 import { registerBoardHandlers } from "./board/handlers";
-import { loadHistory } from "./questionHistory";
+import { keepSeenWith, loadHistory } from "./questionHistory";
 import { registerSocketHandlers } from "./socketHandlers";
 
 const PORT = Number(process.env.PORT ?? 3001);
@@ -32,11 +35,35 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents, InterServerEve
   },
 );
 
-loadHistory(process.env.HISTORY_FILE ?? ".data/question-history.json");
+if (process.env.HISTORY_FILE !== undefined) loadHistory(process.env.HISTORY_FILE);
 if (process.env.HISTORY_FILE !== "") keepMissed(".data/missed-answers.json");
+registerAccountHandlers(io);
 registerSocketHandlers(io);
 registerBoardHandlers(io);
 
 httpServer.listen(PORT, () => {
   console.log(`[server] socket.io listening on :${PORT}`);
+  // Only now: a second server by mistake stops at the port, before it could open the same database files.
+  void openAccounts();
 });
+
+let db: Db | null = null;
+
+async function openAccounts(): Promise<void> {
+  db = await openDb();
+  if (db?.local && process.env.HISTORY_FILE === undefined) await moveOldHistory(db, ".data/question-history.json").catch((err: unknown) => console.warn("[db] the old question history stays where it is:", err));
+  startAccounts(db, (account) => sendAccount(io, account));
+  if (!db) return;
+  keepSeenWith(rememberSeen);
+  console.log("[db] accounts are open");
+}
+
+/** A host asks before it stops the server. What is still on its way to the database gets there first. */
+async function stop(): Promise<void> {
+  io.disconnectSockets();
+  await Promise.race([saved(), new Promise((r) => setTimeout(r, 8_000))]);
+  await db?.close().catch(() => undefined);
+  process.exit(0);
+}
+process.once("SIGTERM", () => void stop());
+process.once("SIGINT", () => void stop());

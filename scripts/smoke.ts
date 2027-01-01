@@ -153,17 +153,19 @@ async function main(): Promise<void> {
   }
   check("furniture blocks movement", !!last && !(Math.abs(last.x) < 1.99 && Math.abs(last.y) < 1.39), last);
 
-  const equipped = nextState(w, (s) => s.players.some((p) => p.playerId === mvId && p.equipped.hat === "crown"));
-  m.emit("player:equip", { character: "rollo", color: "red", hat: "crown", face: "monocle" });
+  const equipped = nextState(w, (s) => s.players.some((p) => p.playerId === mvId && p.equipped.color === "blue"));
+  m.emit("player:equip", { character: "mugsy", color: "blue", hat: "none", face: "none" });
   const eq = (await equipped).players.find((p) => p.playerId === mvId);
-  check("valid equip is broadcast", JSON.stringify(eq?.equipped) === JSON.stringify({ character: "rollo", color: "red", hat: "crown", face: "monocle" }), eq);
+  check("valid equip is broadcast", JSON.stringify(eq?.equipped) === JSON.stringify({ character: "mugsy", color: "blue", hat: "none", face: "none" }), eq);
+  // No account here, so nothing was ever bought.
+  m.emit("player:equip", { character: "rollo", color: "blue", hat: "none", face: "none" });
   m.emit("player:equip", { character: "ember", color: "not-a-color", hat: "none", face: "none" });
   m.emit("player:equip", { character: "not-a-character", color: "blue", hat: "none", face: "none" });
   await new Promise((r) => setTimeout(r, 200));
   const recheck = nextState(w, (s) => s.players.length === 2);
   w.emit("player:ready", { ready: true }); // forces a fresh snapshot
   const still = (await recheck).players.find((p) => p.playerId === mvId);
-  check("invalid equip is ignored", still?.equipped.color === "red" && still.equipped.character === "rollo", still);
+  check("invalid equip is ignored", still?.equipped.color === "blue" && still.equipped.character === "mugsy", still);
   m.disconnect();
   w.disconnect();
 

@@ -3,9 +3,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
-import { getSocket } from "@/lib/socket";
+import { getSocket, hasAccount, isKnown } from "@/lib/socket";
 import {
-  claimPayouts,
   getProfileSnapshot,
   getServerProfileSnapshot,
   loadProfile,
@@ -183,7 +182,7 @@ export default function RoomPage() {
   const [game, setGame] = useState<GameView | null>(null);
   const profile = useSyncExternalStore(subscribeProfile, getProfileSnapshot, getServerProfileSnapshot);
   const playerId = profile?.playerId ?? null;
-  const nickname = profile?.nickname ?? null;
+  const hasName = profile ? profile.nickname !== "" : null;
   const [error, setError] = useState<RoomError | "OFFLINE" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [wardrobeOpen, setWardrobeOpen] = useState(false);
@@ -192,21 +191,23 @@ export default function RoomPage() {
   const [zone, setZone] = useState<Zone>(null);
 
   useEffect(() => {
-    if (playerId === null || nickname === null) return; // still hydrating
-    if (!nickname) {
+    if (hasName === null) return; // still hydrating
+    if (!hasName) {
       // New here, from a link: the home page asks for a name and keeps the code.
       router.replace(`/?join=${code}`);
       return;
     }
 
     const socket = getSocket();
-    // Runs on first connect and on every reconnect, re-attaching the same player.
+    // Runs on first connect and on every reconnect, re-attaching the same player. After the hello, so it is the right one.
     const join = (): void => {
       setError(null);
+      const { playerId, nickname } = loadProfile();
       socket.emit("room:join", { code, playerId, nickname }, (result) => {
         if (!result.ok) setError(result.error);
         else {
-          socket.emit("player:equip", loadProfile().equippedCosmetics);
+          // With an account the server knows what they wear.
+          if (!hasAccount()) socket.emit("player:equip", loadProfile().equippedCosmetics);
           sendAway();
         }
       });
@@ -214,28 +215,27 @@ export default function RoomPage() {
     const onState = (state: RoomState): void => {
       setRoom(state);
       setRoomLang(state.lang);
-      claimPayouts(state.payouts);
       // Forget the finished game, so the next one never flashes old results.
       if (state.phase !== "MODE_ACTIVE") setGame(null);
     };
     const onGame = (view: GameView): void => setGame(view);
     const onDisconnect = (): void => setError("OFFLINE");
 
-    socket.on("connect", join);
+    socket.on("account:hello", join);
     socket.on("room:state", onState);
     socket.on("mode:state", onGame);
     socket.on("disconnect", onDisconnect);
-    if (socket.connected) join();
-    else socket.connect();
+    if (isKnown()) join();
+    else if (!socket.connected) socket.connect();
 
     return () => {
       setRoomLang(null);
-      socket.off("connect", join);
+      socket.off("account:hello", join);
       socket.off("room:state", onState);
       socket.off("mode:state", onGame);
       socket.off("disconnect", onDisconnect);
     };
-  }, [code, router, playerId, nickname]);
+  }, [code, router, hasName]);
 
   const me = room?.players.find((p) => p.playerId === playerId);
   const isLeader = !!me?.isLeader;

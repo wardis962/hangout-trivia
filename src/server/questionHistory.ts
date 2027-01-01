@@ -1,5 +1,5 @@
 // Remembers which questions every player has already been shown, so matches start with fresh ones.
-// Kept in memory, and in a small file once loadHistory has been called, so it outlives restarts.
+// Kept in memory. To outlive restarts it is also in the database, or in a small file when there is none (loadHistory).
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { topicOf } from "./data/sameTopic";
@@ -9,10 +9,26 @@ export type Seen = ReadonlyMap<string, number>;
 
 const players = new Map<string, Map<string, number>>();
 let file: string | null = null;
+let keep: ((playerIds: readonly string[], question: string, now: number) => void) | null = null;
 
-/** Starts from what is saved at `path`, and saves there from now on. */
-export function loadHistory(path: string): void {
-  file = path;
+/** From now on every question somebody sees is also told to `keeper`. */
+export function keepSeenWith(keeper: NonNullable<typeof keep>): void {
+  keep = keeper;
+}
+
+/** What the database knows about a player who just came in. */
+export function recallSeen(playerId: string, seen: readonly (readonly [string, number])[]): void {
+  players.set(playerId, new Map([...seen, ...(players.get(playerId) ?? [])]));
+}
+
+export const forgetSeen = (playerId: string): void => void players.delete(playerId);
+
+/** Everything in memory, to move the old file into the database. */
+export const allSeen = (): ReadonlyMap<string, Seen> => players;
+
+/** Starts from what is saved at `path`, and saves there from now on, unless `saves` is false. */
+export function loadHistory(path: string, saves = true): void {
+  file = saves ? path : null;
   players.clear();
   let raw: string;
   try {
@@ -41,6 +57,7 @@ export function markSeen(playerIds: readonly string[], question: string, now: nu
     const seen = players.get(id) ?? new Map<string, number>();
     players.set(id, seen.set(question, now));
   }
+  keep?.(playerIds, question, now);
   save();
 }
 

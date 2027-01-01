@@ -61,9 +61,11 @@ function save(entry: Entry, next: Board, now: number): void {
   entry.board = next;
 }
 
-export function startBoard(raw: unknown, socketId: string, now: number): Ack<BoardView> {
-  const setup = parseSetup(raw);
-  if (!setup) return { ok: false, error: "INVALID_REQUEST" };
+/** `accountId`: whose question history it is, when the server knows that better than the screen. */
+export function startBoard(raw: unknown, socketId: string, now: number, accountId: string | null = null): Ack<BoardView> {
+  const sent = parseSetup(raw);
+  if (!sent) return { ok: false, error: "INVALID_REQUEST" };
+  const setup = { ...sent, playerId: accountId ?? sent.playerId };
   for (const [id, entry] of boards) if (now - entry.touchedAt > FORGET_AFTER_MS) forget(id);
   if (boards.size >= MAX_BOARDS) {
     const idle = [...boards].filter(([, e]) => e.socketId === null).sort(([, a], [, b]) => a.touchedAt - b.touchedAt)[0];

@@ -17,7 +17,9 @@ import {
   type Equipped,
   type Level,
 } from "@/shared/cosmetics";
-import { buyCosmetic, equipCosmetic, type GuestProfile } from "@/lib/profile";
+import SaveButton from "@/components/account/SaveButton";
+import { buyItem } from "@/lib/account";
+import { equipCosmetic, type GuestProfile } from "@/lib/profile";
 import { msg, useT } from "@/lib/i18n";
 import { play } from "@/lib/sound";
 import { progressText } from "./progressText";
@@ -69,6 +71,8 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
   const [kind, setKind] = useState<CosmeticKind>("character");
   // What the preview wears. Trying things on is free and only visible here.
   const [trying, setTrying] = useState<Equipped>(profile.equippedCosmetics);
+  const [buying, setBuying] = useState(false);
+  const [failed, setFailed] = useState(false);
   const owned = new Set(profile.unlockedCosmetics);
   const tab = TABS.find((x) => x.kind === kind) ?? TABS[0];
   const picked = findItem(kind, trying[kind]) ?? tab.items[0];
@@ -83,9 +87,16 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
   const goal = isOwned ? undefined : picked.goal;
   const left = goal ? goal.count - profile.feats[goal.feat] : 0;
 
-  function confirm(): void {
+  async function confirm(): Promise<void> {
+    setFailed(false);
     if (!isOwned) {
-      if (!buyCosmetic(kind, picked.id)) return play("reject");
+      setBuying(true);
+      const result = await buyItem(kind, picked.id);
+      setBuying(false);
+      if (!result.ok) {
+        setFailed(true);
+        return play("reject");
+      }
       play("correct");
     } else play("tap");
     const next = equipCosmetic(kind, picked.id);
@@ -99,9 +110,12 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
     >
       <div className="mx-auto flex h-full max-w-xl flex-col gap-3 sm:max-w-4xl">
         <div className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2">
-          <span className="chip w-fit text-ember" aria-label={t("{n} coins", { n: profile.coins })}>
-            <CoinIcon /> {profile.coins}
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="chip w-fit text-ember" aria-label={t("{n} coins", { n: profile.coins })}>
+              <CoinIcon /> {profile.coins}
+            </span>
+            <SaveButton className="min-h-10 px-1 text-sm font-extrabold text-leaf underline underline-offset-4">{t("Save")}</SaveButton>
+          </div>
           <h2 className="title-pop text-3xl text-ember">{t("Wardrobe")}</h2>
           <button type="button" className="btn btn-ghost h-10 w-10 justify-self-end !p-0" onClick={onClose} aria-label={t("Close wardrobe")}>
             <CloseIcon />
@@ -123,7 +137,7 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
                 <Stars level={level} />
               </h3>
               <p className="leading-snug font-semibold text-cream/85">
-                {picked.tagline ? t(picked.tagline) : isWorn ? t("You're wearing this now.") : isOwned ? t("Yours to wear any time.") : t("Trying it on is free.")}
+                {failed ? t("That didn't work. Check your internet and try again.") : picked.tagline ? t(picked.tagline) : isWorn ? t("You're wearing this now.") : isOwned ? t("Yours to wear any time.") : t("Trying it on is free.")}
               </p>
               {buddy && (
                 <ul className="mt-1 flex min-h-[3.4rem] flex-wrap content-start gap-1.5 [@media(max-height:480px)]:hidden">
@@ -172,6 +186,7 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
                       aria-pressed={chosen}
                       onClick={() => {
                         play("tap");
+                        setFailed(false);
                         setTrying({ ...trying, [kind]: item.id });
                       }}
                       className={`${tile(chosen, tab.ring)} gap-0.5 pt-2 pb-1.5`}
@@ -202,8 +217,8 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
             <button
               type="button"
               className={`btn btn-lg mb-1.5 w-full shrink-0 [@media(max-height:480px)]:!py-2.5 ${tab.button}`}
-              disabled={isWorn || goal !== undefined || (!isOwned && missing > 0)}
-              onClick={confirm}
+              disabled={buying || isWorn || goal !== undefined || (!isOwned && missing > 0)}
+              onClick={() => void confirm()}
             >
               {isWorn ? (
                 t("Wearing {name}", { name })
