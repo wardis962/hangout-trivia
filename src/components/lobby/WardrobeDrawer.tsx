@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { CheckIcon, CloseIcon } from "@/components/ui/icons";
 import {
@@ -72,6 +72,8 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
   // What the preview wears. Trying things on is free and only visible here.
   const [trying, setTrying] = useState<Equipped>(profile.equippedCosmetics);
   const [buying, setBuying] = useState(false);
+  /** The same, but already true for the second of two very quick taps. */
+  const paying = useRef(false);
   const [failed, setFailed] = useState(false);
   const owned = new Set(profile.unlockedCosmetics);
   const tab = TABS.find((x) => x.kind === kind) ?? TABS[0];
@@ -88,10 +90,13 @@ export default function WardrobeDrawer({ profile, onEquip, onClose }: WardrobeDr
   const left = goal ? goal.count - profile.feats[goal.feat] : 0;
 
   async function confirm(): Promise<void> {
+    if (paying.current) return;
     setFailed(false);
     if (!isOwned) {
+      paying.current = true;
       setBuying(true);
       const result = await buyItem(kind, picked.id);
+      paying.current = false;
       setBuying(false);
       if (!result.ok) {
         setFailed(true);

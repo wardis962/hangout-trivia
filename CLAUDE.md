@@ -9,12 +9,12 @@ Mobile-first real-time multiplayer hangout trivia web app. Players join rooms as
 - **Frontend:** Next.js (App Router, TypeScript), Tailwind CSS, React Three Fiber (`@react-three/fiber`, `@react-three/drei`, `three`).
 - **Backend:** Node.js + Express/Fastify + `socket.io` authoritative server.
 - **Shared Contracts:** `src/shared/types.ts` (imported by both client and server).
-- **Persistence (v1):** Guest profiles (`playerId`, `nickname`, `xp`, `level`, `coins`, `unlockedCosmetics`, `equippedCosmetics`) in browser `localStorage`; room state in server memory.
+- **Persistence:** PostgreSQL (`src/server/db.ts`). With `DATABASE_URL` it is a real server, without it a small one in `.data/db` (PGlite, no setup). The browser keeps only a copy and its secret. Rooms are in server memory.
 
 ## Commands
 - Install: `npm install`
 - Dev (Client + Socket Server): `npm run dev`
-- Game tests: `npm run smoke:game`, `smoke:potato`, `smoke:run`, `smoke:where`, `smoke:bluff`, `smoke:much`, `smoke:roof`, `smoke:ball`, `check:rare` for the answer lists, and `smoke:match` for coins, teams and the podium and `smoke:slap`, and `smoke:board` for the one-screen Team Match, and `smoke:ar` for every game in Arabic, and `smoke:tower` for the side game, and `smoke:join` for coming late and cheating (each starts its own server). `check:ar` finds texts, questions and answers without Arabic
+- Game tests: `npm run smoke:game`, `smoke:potato`, `smoke:run`, `smoke:where`, `smoke:bluff`, `smoke:much`, `smoke:roof`, `smoke:ball`, `check:rare` for the answer lists, and `smoke:match` for coins, teams and the podium and `smoke:slap`, and `smoke:board` for the one-screen Team Match, and `smoke:ar` for every game in Arabic, and `smoke:tower` for the side game, and `smoke:join` for coming late and cheating, and `smoke:account` for coins, shop and logins on both kinds of database (each starts its own server). `check:ar` finds texts, questions and answers without Arabic
 - Typecheck: `npm run typecheck`
 - Lint: `npm run lint`
 - Build: `npm run build`
@@ -45,12 +45,24 @@ Mobile-first real-time multiplayer hangout trivia web app. Players join rooms as
    - His shemagh and the skirt of his dishdasha are real cloth (`characters/cloth.tsx`): rows of springs that follow how the model moves in the world. Push it with a `flick`; do not rotate it by hand.
    - Buddies are things from a Jordanian home. Their ids are older than the models and stay, because players own them by id: `ember` is Falafel, `mugsy` Finjan (coffee cup), `puff` Majlis (cushion), `sprout` Zaytouna (olive tree), `glim` Fanous (lantern), `rollo` Zahar (die).
    - Every item has a level from 1 (Basic) to 5 (Legend), worked out by `levelOf` from its price or reward. Free ones must stay simple; paid and won ones get more effects with each level. Levels are not upgrades: nothing is leveled up.
-   - Rewards (`goal` in `cosmetics.ts`, models in `RewardItems.tsx`) cannot be bought: Golden Dallah for 10 wins, Jamal the camel for 25, Mansaf Tray for 3 times MVP. Each payout names its `winners` and `mvp`, and the browser counts them in `feats`. A Team Match is one win, not one per game, and a game played alone is none.
+   - Rewards (`goal` in `cosmetics.ts`, models in `RewardItems.tsx`) cannot be bought: Golden Dallah for 10 wins, Jamal the camel for 25, Mansaf Tray for 3 times MVP. Each payout names its `winners` and `mvp`, and the account counts them in `feats`. A Team Match is one win, not one per game, and a game played alone is none.
    - Petra Crown (500) and Nashama Shades (350) in `JordanItems.tsx` are the most expensive hat and face. Hats and faces get `motion`, so they can react to a win. The flag's star has seven points. The shemagh stays Nashmi's own.
    - Performance is the score divided by the mode's `fullScore`, because raw scores of different games cannot be compared.
-   - Payouts have an id and are sent with every room state. The browser adds each id to its coins once (`claimPayouts`), so refreshing never pays twice and a locked phone misses nothing. Do not raise the profile `VERSION` without adding the old one to `KEPT_VERSIONS`: that would wipe everyone's coins.
+   - Coins, items and wins are on the server (`src/server/accounts.ts`), never counted in the browser. Each payout has an id and is written down once per player, so nobody is paid twice, and a phone that is off misses nothing. `broadcast` pays before it sends the room, so the podium counts up to the right number. Do not raise the profile `VERSION` in the browser without adding the old one to `KEPT_VERSIONS`.
    - The podium (`src/components/podium/`) is the only end screen. Modes do not have their own.
    - XP and levels exist in the profile but are not awarded or shown yet.
+
+## Accounts
+Nobody ever has to log in to play. The user wants joining to stay as easy as it is.
+- The first name somebody types makes an account by itself. The browser holds a random secret (`hangout-trivia:token`), the server only its hash. `src/server/accountHandlers.ts` says who is connecting (`account:hello`) before anything else happens, and `whenKnown` in `src/lib/account.ts` waits for it.
+- Saving it with a username and a PIN is optional (`components/account/AccountPanel.tsx`: home page, wardrobe, and the podium after a win). Without that, a cleared browser means the coins are gone, and the screen says so. A forgotten PIN cannot be brought back. Logging in is only on the home page, and what the guest had stays behind.
+- Five wrong PINs lock the login for 15 minutes, then 1 hour, then a day. Easy PINs like 1234 are refused. A lock never throws out somebody who is already in.
+- Player ids are public (everybody in the room gets them), so an id alone proves nothing: `socket.data.accountId` is who somebody is. A `verified` seat can only be taken by its account, and only verified seats are paid.
+- Without a database (tests, or it is down) everybody can still play, with the free items and without being paid.
+- Change amounts only with `coins = coins + n`, in line per player (`inLine`, `later`). What is loaded in memory changes at once.
+- Test servers set `HISTORY_FILE` or `DB_DIR`, so they never open the real `.data/db`. `DB_DIR=memory` is a real database that is gone afterwards. Only one server may have `.data/db` open.
+- Coins from before accounts are taken over once, and only on the laptop database. Online everybody starts with 100: the browser could say anything. The laptop database is meant to be copied online before the launch.
+- Later, maybe: Google as a second way to log in.
 
 ## Arabic and English
 The leader picks one language for the whole room (`Room.lang`), because everyone answers the same question. Before a room, each device has its own. Rules, scores and timers are the same in both.
@@ -65,7 +77,7 @@ The leader picks one language for the whole room (`Room.lang`), because everyone
 
 Reveals are short: about 5 seconds once the answer is out, or less when everyone presses Next (`mode:next`). The user found longer ones boring.
 
-Every mode with questions uses `currentQuestion` and `freshestFirst` (`src/server/questionHistory.ts`), so players do not see the same question again until they have seen the rest. Test servers must set `HISTORY_FILE=""`, or they write into the real history.
+Every mode with questions uses `currentQuestion` and `freshestFirst` (`src/server/questionHistory.ts`), so players do not see the same question again until they have seen the rest. It is kept in the database with the account. Test servers must set `HISTORY_FILE=""`, or they write into the real one.
 
 The same fact can be in two games. `src/server/data/sameTopic.ts` links such questions by their history keys: whoever has seen one has seen them all. Run `npm run check:fresh` after adding questions: it plays real matches until the first repeat, prints how many that took for each game, and lists look-alikes to read and link. Never reword an English prompt: it is the key in everybody's history, so the question would come back as a new one.
 
