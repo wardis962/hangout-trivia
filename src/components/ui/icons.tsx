@@ -70,14 +70,6 @@ export function WhatsAppIcon() {
   );
 }
 
-export function TelegramIcon() {
-  return (
-    <Icon className="h-[1.2em] w-[1.2em]">
-      <path d="M3.500 11.500 20.500 4.500 17.500 19.500 11 15Zm7.500 3.500 9-10" />
-    </Icon>
-  );
-}
-
 export function CheckIcon() {
   return (
     <Icon className="h-[1.1em] w-[1.1em]">
